@@ -159,6 +159,21 @@ class AgentToolbeltTests {
         )
     }
 
+    /**
+     * 2026-12-07 zero-error review: a degree-1 equation with a MISSING
+     * constant term (trim() drops the zero coefficient) used to hit
+     * `-p[0]!!` and NPE — the user saw "symbolic failed: null" instead of
+     * the correct x = 0. Also pins the degree-2 missing-constant path and
+     * the deflated-Newton loop guard for the same shape.
+     */
+    @Test
+    fun `symbolic - solve linear with zero constant term never NPEs`() {
+        assertEquals("solutions: [0]", SymbolicTool.run("solve", "2x=0", "x", null))
+        assertEquals("solutions: [0]", SymbolicTool.run("solve", "x=0", "x", null))
+        assertEquals("solutions: [0, 2]", SymbolicTool.run("solve", "x*(x-2)=0", "x", null))
+        assertEquals("solutions: [0]", SymbolicTool.run("solve", "x*(x-2)=x*(x+2)", "x", null))
+    }
+
     @Test
     fun `symbolic - non-polynomial input fails closed`() {
         assertTrue(SymbolicTool.run("derivative", "sin(x)", "x", null).contains("unsupported symbol"))

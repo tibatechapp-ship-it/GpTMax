@@ -298,7 +298,7 @@ object SymbolicTool {
         val deg = p.keys.maxOrNull() ?: 0
         return when (deg) {
             0 -> emptyList() // constant != 0: no solution
-            1 -> listOf(-p[0]!! / p[1]!!)
+            1 -> listOf(-(p[0] ?: 0.0) / p[1]!!)
             2 -> quadratic(p[0] ?: 0.0, p[1] ?: 0.0, p[2]!!)
             else -> higherDegree(p)
         }
@@ -348,7 +348,7 @@ object SymbolicTool {
             while (x <= 25.0) {
                 val r = newton(poly, x)
                 if (r != null && found.none { kotlin.math.abs(it - r) < 1e-6 } &&
-                    poly.keys.maxOrNull()!! > 0
+                    (poly.keys.maxOrNull() ?: 0) > 0
                 ) {
                     // verify it is really a root of the CURRENT poly
                     if (kotlin.math.abs(evaluate(poly, r)) < 1e-6) {
