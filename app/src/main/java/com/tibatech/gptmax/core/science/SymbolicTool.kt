@@ -30,21 +30,19 @@ object SymbolicTool {
 
     class PolyException(message: String) : IllegalArgumentException(message)
 
-    private typealias SortedDoubleMap = Map<Int, Double>
-
-    private fun trim(m: Map<Int, Double>): SortedDoubleMap =
+    private fun trim(m: Map<Int, Double>): Map<Int, Double> =
         m.filterValues { kotlin.math.abs(it) > 1e-12 }
 
-    private fun add(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
+    internal fun add(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
         val out = a.toMutableMap()
         for ((d, c) in b) out[d] = (out[d] ?: 0.0) + c
         return trim(out)
     }
 
-    private fun sub(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> =
+    internal fun sub(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> =
         add(a, b.mapValues { -it.value })
 
-    private fun mul(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
+    internal fun mul(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
         val out = mutableMapOf<Int, Double>()
         for ((d1, c1) in a) for ((d2, c2) in b) {
             out[d1 + d2] = (out[d1 + d2] ?: 0.0) + c1 * c2
@@ -52,7 +50,7 @@ object SymbolicTool {
         return trim(out)
     }
 
-    private fun pow(a: Map<Int, Double>, n: Int): Map<Int, Double> {
+    internal fun pow(a: Map<Int, Double>, n: Int): Map<Int, Double> {
         require(n >= 0) { "negative exponent" }
         var acc: Map<Int, Double> = mapOf(0 to 1.0)
         repeat(n) { acc = mul(acc, a) }
@@ -127,13 +125,35 @@ object SymbolicTool {
      */
     internal fun parse(input: String, v: String): Map<Int, Double> {
         val src = FormulaEvaluator.normalizeInput(input.trim())
-        val toks = tokenize(src, v)
-        var pos = 0
-        fun peek(): Tok? = toks.getOrNull(pos)
-        fun next(): Tok = toks.elementAtOrElse(pos) { throw PolyException("unexpected end of expression") }
+        val parser = PolyParser(tokenize(src, v))
+        val result = parser.parseAll()
+        if (result.isEmpty()) throw PolyException("expression evaluates to zero")
+        if (result.keys.any { it < 0 }) {
+            throw PolyException("variable in a denominator — not a polynomial")
+        }
+        return result
+    }
+
+    /**
+     * Recursive-descent polynomial parser as a CLASS (local functions are
+     * only visible after their declaration in Kotlin — the mutual recursion
+     * expr->term->unary->power->atom needs real methods).
+     */
+    private class PolyParser(private val toks: List<Tok>) {
+        private var pos = 0
+
+        fun parseAll(): Map<Int, Double> {
+            val result = parseExpr()
+            if (pos != toks.size) throw PolyException("unexpected trailing input")
+            return result
+        }
+
+        private fun peek(): Tok? = toks.getOrNull(pos)
+
+        private fun next(): Tok = toks.elementAtOrElse(pos) { throw PolyException("unexpected end of expression") }
             .also { pos++ }
 
-        fun parseExpr(): Map<Int, Double> {
+        private fun parseExpr(): Map<Int, Double> {
             var acc = parseTerm()
             while (true) {
                 val t = peek()
@@ -145,7 +165,7 @@ object SymbolicTool {
             }
         }
 
-        fun parseTerm(): Map<Int, Double> {
+        private fun parseTerm(): Map<Int, Double> {
             var acc = parseUnary()
             while (true) {
                 val t = peek()
@@ -155,8 +175,8 @@ object SymbolicTool {
                         val rhs = parseUnary()
                         acc = if (t.ch == '*') mul(acc, rhs) else divide(acc, rhs)
                     }
-                    // implicit multiplication: 3x, 2(x+1), (x+1)(x-1), x^2x? (no)
-                    t is Tok.Num || (t is Tok.Var) || t is Tok.LP -> {
+                    // implicit multiplication: 3x, 2(x+1), (x+1)(x-1)
+                    t is Tok.Num || t is Tok.Var || t is Tok.LP -> {
                         val rhs = parseUnary()
                         acc = mul(acc, rhs)
                     }
@@ -165,7 +185,7 @@ object SymbolicTool {
             }
         }
 
-        fun parseUnary(): Map<Int, Double> {
+        private fun parseUnary(): Map<Int, Double> {
             val t = peek()
             if (t is Tok.Op && (t.ch == '-' || t.ch == '+')) {
                 next()
@@ -175,7 +195,7 @@ object SymbolicTool {
             return parsePower()
         }
 
-        fun parsePower(): Map<Int, Double> {
+        private fun parsePower(): Map<Int, Double> {
             val base = parseAtom()
             val t = peek()
             if (t is Tok.Op && t.ch == '^') {
@@ -190,7 +210,7 @@ object SymbolicTool {
             return base
         }
 
-        fun parseAtom(): Map<Int, Double> {
+        private fun parseAtom(): Map<Int, Double> {
             return when (val t = next()) {
                 is Tok.Num -> mapOf(0 to t.v)
                 is Tok.Var -> mapOf(1 to 1.0)
@@ -204,17 +224,9 @@ object SymbolicTool {
                 is Tok.RP -> throw PolyException("unexpected ')'")
             }
         }
-
-        val result = parseExpr()
-        if (pos != toks.size) throw PolyException("unexpected trailing input")
-        if (result.isEmpty()) throw PolyException("expression evaluates to zero")
-        if (result.keys.any { it < 0 }) {
-            throw PolyException("variable in a denominator — not a polynomial")
-        }
-        return result
     }
 
-    private fun divide(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
+    internal fun divide(a: Map<Int, Double>, b: Map<Int, Double>): Map<Int, Double> {
         if (b.keys.size != 1 || b.keys.first() != 0) {
             throw PolyException("division by an expression containing the variable — not a polynomial")
         }
@@ -406,7 +418,7 @@ object SymbolicTool {
             "[${roots.joinToString(", ") { FormulaEvaluator.format(it) }}]"
 
     /** Canonical polynomial text: `9x^2 - 2x + 1` (descending, + / - spacing). */
-    internal fun format(p: SortedDoubleMap, v: String): String {
+    internal fun format(p: Map<Int, Double>, v: String): String {
         val deg = p.keys.maxOrNull() ?: 0
         if (p.isEmpty()) return "0"
         val sb = StringBuilder()
