@@ -597,8 +597,7 @@ class AgentCore(
             when (currentFp) {
                 entry.fingerprintAfter -> {
                     step.status = AgentStep.Status.DONE
-                    step.result = "already applied before the interruption " +
-                        "(journal-verified) — not re-executed"
+                    step.result = "طُبّقت مسبقًا قبل الانقطاع (موثّق من سجل الاسترجاع) — لن تُنفَّذ مرة أخرى"
                     emit(
                         AgentEvent.Log(
                             "فحص الاستئناف: الخطوة ${step.index} (${step.tool} $path) " +
@@ -609,8 +608,8 @@ class AgentCore(
                 entry.fingerprintBefore -> Unit // never executed — safe to re-run
                 else -> emit(
                     AgentEvent.Log(
-                        "فحص الاستئناف: الخطوة ${step.index} ($path) تختلف عن الحالتين " +
-                            "journal states — re-approval will re-evaluate against current content",
+                        "فحص الاستئناف: الخطوة ${step.index} ($path) تغيّرت منذ الانقطاع — " +
+                            "سيعاد التقييم ضد المحتوى الحالي عند الموافقة",
                     ),
                 )
             }

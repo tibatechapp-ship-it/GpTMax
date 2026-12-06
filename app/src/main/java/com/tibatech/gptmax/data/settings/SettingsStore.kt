@@ -111,8 +111,14 @@ class SettingsStore(private val context: Context) {
      * no legacy key and return immediately.
      */
     private suspend fun migrateLegacyKey() {
-        if (!migrated.compareAndSet(false, true)) return
-        runCatching {
+        if (migrated.get()) return
+        // 2026-12-07 review round 4: the one-shot flag is set ONLY after a
+        // successful edit — a transient Keystore failure (cold start, busy
+        // device) now RETRIES on the next snapshot()/updateProvider call
+        // within this session instead of leaving the legacy plaintext key
+        // unsealed until the next full app restart. The runCatching keeps
+        // even a persistent failure non-throwing (read() still falls back).
+        val done = runCatching {
             context.dataStore.edit { p ->
                 val legacy = p[Keys.CLOUD_API_KEY].orEmpty()
                 if (legacy.isNotEmpty() && p[Keys.CLOUD_API_KEY_SEALED].isNullOrBlank()) {
@@ -120,7 +126,8 @@ class SettingsStore(private val context: Context) {
                     p.remove(Keys.CLOUD_API_KEY)
                 }
             }
-        }
+        }.isSuccess
+        if (done) migrated.set(true)
     }
 
     suspend fun updateProvider(config: ProviderConfig) = context.dataStore.edit {

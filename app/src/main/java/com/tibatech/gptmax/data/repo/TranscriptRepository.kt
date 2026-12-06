@@ -83,15 +83,21 @@ class TranscriptRepository(private val db: AppDatabase) {
 
     /**
      * One-time upgrade of pre-encryption installs: every legacy plaintext
-     * row is sealed IN PLACE. Idempotent per process (AtomicBoolean), never
-     * throws — a failure leaves the rows legacy, and the next launch
-     * retries the migration.
+     * row is sealed IN PLACE. Idempotent per process (the flag is set only
+     * on success — a failed pass retries within the session), never
+     * throws — a failure leaves the rows legacy and the migration retries.
      */
     suspend fun warmUp(): Unit = ensureMigrated()
 
     private suspend fun ensureMigrated() {
-        if (!migrated.compareAndSet(false, true)) return
-        runCatching {
+        // 2026-12-07 review round 4 (mirrors SettingsStore.migrateLegacyKey):
+        // the flag is set ONLY on success — a transient failure (Room busy,
+        // Keystore cold start) retries on the next insert/history call of
+        // this session instead of waiting for the next app launch. Every
+        // attempt is runCatching-guarded, so a persistent failure still
+        // never breaks a write or a read.
+        if (migrated.get()) return
+        val done = runCatching {
             db.messageDao().allMessages()
                 .filter { SealedEnvelope.isLegacy(it.content) }
                 .forEach { m ->
@@ -114,7 +120,8 @@ class TranscriptRepository(private val db: AppDatabase) {
                     )
                 }
             }
-        }
+        }.isSuccess
+        if (done) migrated.set(true)
     }
 
     private fun MessageEntity.decrypted(): MessageEntity =
