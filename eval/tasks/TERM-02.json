@@ -1,0 +1,26 @@
+{
+  "id": "TERM-02",
+  "category": "TERMINAL",
+  "prompt": "List the src directory, then read both python files.",
+  "maxSteps": 8,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"list_dir\",\"args\":{\"path\":\"src\"},\"why\":\"list src/\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"src/main.py\"},\"why\":\"read main\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"src/utils.py\"},\"why\":\"read utils\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"read the source files\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "read_file",
+    "contains": [
+      "def add",
+      "def clamp"
+    ]
+  },
+  "expectNote": "three-step chain"
+}

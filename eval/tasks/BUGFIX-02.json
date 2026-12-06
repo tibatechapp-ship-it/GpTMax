@@ -1,0 +1,22 @@
+{
+  "id": "BUGFIX-02",
+  "category": "BUGFIX",
+  "prompt": "In auth.py the password check uses = instead of ==. Patch the comparison.",
+  "maxSteps": 8,
+  "seed": {
+    "auth.py": "def check(user, password):\n    if password = \"secret\":\n        return True\n    return False\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"auth.py\"},\"why\":\"confirm the bug\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"auth.py\",\"diff\":\"--- a/auth.py\\n+++ b/auth.py\\n@@ -1,4 +1,4 @@\\n def check(user, password):\\n-    if password = \\\"secret\\\":\\n+    if password == \\\"secret\\\":\\n         return True\\n     return False\\n\"},\"why\":\"= -> ==\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"comparison fixed\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "auth.py",
+    "contains": [
+      "password == \"secret\""
+    ]
+  },
+  "expectNote": "assignment-vs-equality"
+}

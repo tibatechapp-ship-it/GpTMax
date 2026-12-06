@@ -1,0 +1,25 @@
+{
+  "id": "TERM-03",
+  "category": "TERMINAL",
+  "prompt": "Search the workspace for the word workspace, then read README.md.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"grep\",\"args\":{\"pattern\":\"workspace\"},\"why\":\"locate mentions\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"README.md\"},\"why\":\"confirm in README\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"searched and confirmed\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "grep",
+    "contains": [
+      "README.md"
+    ]
+  },
+  "expectNote": "grep then read"
+}

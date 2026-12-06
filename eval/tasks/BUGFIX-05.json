@@ -1,0 +1,22 @@
+{
+  "id": "BUGFIX-05",
+  "category": "BUGFIX",
+  "prompt": "cache.kt never null-checks the lookup result before calling .length. Patch a null guard that returns 0.",
+  "maxSteps": 8,
+  "seed": {
+    "cache.kt": "class Cache {\n    fun sizeOf(key: String?): Int {\n        val data = lookup(key)\n        return data.length\n    }\n}\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"cache.kt\"},\"why\":\"read the call\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"cache.kt\",\"diff\":\"--- a/cache.kt\\n+++ b/cache.kt\\n@@ -1,6 +1,6 @@\\n class Cache {\\n     fun sizeOf(key: String?): Int {\\n         val data = lookup(key)\\n-        return data.length\\n+        return data?.length ?: 0\\n     }\\n }\\n\"},\"why\":\"null guard\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"null-safe access\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "cache.kt",
+    "contains": [
+      "data?.length ?: 0"
+    ]
+  },
+  "expectNote": "NPE guard"
+}

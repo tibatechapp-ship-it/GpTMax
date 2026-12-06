@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-08",
+  "category": "PHYSICS",
+  "prompt": "Compute the blackbody power emitted by 1 m2 at 300 K (Stefan-Boltzmann, sigma = 5.670374419e-8).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"sigma = 5.670374419e-8\\nT = 300\\nprint(sigma * T^4)\"},\"why\":\"sigma*T^4\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"P = 459.3003279 W\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "459.3003279"
+    ]
+  },
+  "expectNote": "Stefan-Boltzmann pin"
+}

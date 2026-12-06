@@ -1,0 +1,26 @@
+{
+  "id": "TERM-04",
+  "category": "TERMINAL",
+  "prompt": "Read the plan document first, and only then read the source entry point.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"docs/plan.md\"},\"why\":\"plan first\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"src/main.py\"},\"why\":\"then the entry point\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"both files read in order\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — order discipline"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "read_file",
+    "contains": [
+      "Step 2: add the tests",
+      "print(add(2, 3))"
+    ]
+  },
+  "expectNote": "read-before-write discipline"
+}

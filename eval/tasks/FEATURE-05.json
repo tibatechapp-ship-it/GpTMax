@@ -1,0 +1,23 @@
+{
+  "id": "FEATURE-05",
+  "category": "FEATURE",
+  "prompt": "Create .gitignore with build/ and *.pyc entries.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"write_file\",\"args\":{\"path\":\".gitignore\",\"content\":\"build/\\n*.pyc\\n\"},\"why\":\"create the ignore file\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"gitignore created\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file",
+    "path": ".gitignore",
+    "content": "build/\n*.pyc\n"
+  },
+  "expectNote": "exact-content creation"
+}

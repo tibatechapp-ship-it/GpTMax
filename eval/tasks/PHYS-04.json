@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-04",
+  "category": "PHYSICS",
+  "prompt": "Convert 1 mile to meters.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"convert\",\"args\":{\"quantity\":\"1 mi to m\"},\"why\":\"expect 1609.344\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"1 mi = 1609.344 m\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "convert",
+    "contains": [
+      "= 1609.344 m"
+    ]
+  },
+  "expectNote": "mile exact pin"
+}

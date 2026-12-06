@@ -65,8 +65,14 @@ object FormulaEvaluator {
      * killed the calling thread. Bounded input length + bounded paren
      * nesting in [tokenize] keep the sandbox total; a StackOverflowError
      * catch remains as a last-resort defense.
+     *
+     * 2026-12-07 tool upgrade (compute): [vars] is the script executor's
+     * variable scope — assignment results are visible to later lines.
+     * Built-in constants ALWAYS win over a same-named variable (a script
+     * can never shadow `pi`, `e`, `c`, …). Lookup order: function table,
+     * then constants, then [vars]; anything else is an unknown symbol.
      */
-    fun evalOrNull(input: String): Double? {
+    fun evalOrNull(input: String, vars: Map<String, Double> = emptyMap()): Double? {
         // 2026-12-06 review: bounded input — a 100k-char "((((…" would
         // recurse the parser to a StackOverflowError (an Error, NOT caught
         // by the catch blocks below). The length + paren-depth bounds keep
@@ -74,7 +80,7 @@ object FormulaEvaluator {
         if (input.length > MAX_INPUT_CHARS) return null
         return try {
             val tokens = tokenize(normalizeInput(input))
-            val parser = Parser(tokens)
+            val parser = Parser(tokens, vars)
             val value = parser.parseExpression()
             parser.expectEnd()
             if (value.isNaN() || value.isInfinite()) null else value
@@ -185,7 +191,10 @@ object FormulaEvaluator {
 
     // ---------------------------------------------------------------- parser
 
-    private class Parser(private val toks: List<Tok>) {
+    private class Parser(
+        private val toks: List<Tok>,
+        private val vars: Map<String, Double> = emptyMap(),
+    ) {
         var pos = 0
 
         fun expectEnd() {
@@ -308,7 +317,8 @@ object FormulaEvaluator {
                         next()
                         fn(args) ?: throw EvalException("bad arguments for ${t.name}")
                     } else {
-                        CONSTANTS[t.name] ?: throw EvalException("unknown symbol: ${t.name}")
+                        CONSTANTS[t.name] ?: vars[t.name]
+                            ?: throw EvalException("unknown symbol: ${t.name}")
                     }
                 }
                 else -> throw EvalException("unexpected token")

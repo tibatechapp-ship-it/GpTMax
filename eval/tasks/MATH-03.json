@@ -1,0 +1,20 @@
+{
+  "id": "MATH-03",
+  "category": "MATH",
+  "prompt": "Compute gcd(1071, 462).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"print(gcd(1071, 462))\"},\"why\":\"expect 21\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"gcd = 21\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "21"
+    ]
+  },
+  "expectNote": "gcd function pin"
+}

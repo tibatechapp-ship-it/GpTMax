@@ -1,0 +1,20 @@
+{
+  "id": "MATH-10",
+  "category": "MATH",
+  "prompt": "A capital of 1000 grows 5% per period for 2 periods. Compute the final amount.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"p = 1000\\np = p * 1.05\\np = p * 1.05\\nprint(p)\"},\"why\":\"compound growth\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"final capital = 1102.5\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — multi-assignment script"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "1102.5"
+    ]
+  },
+  "expectNote": "variables persist across lines"
+}

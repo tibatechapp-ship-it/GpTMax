@@ -29,11 +29,16 @@ class AgentEvalHarnessTest {
     // ------------------------------------------------------------- suite shape
 
     @Test
-    fun `suite has the spec'd shape - 30 tasks in four categories plus 4 guard cases`() {
+    fun `suite has the spec'd shape - 70 tasks in nine categories plus 4 guard cases`() {
         val nonGuard = tasks.filter { it.category != "GUARD" }
-        assertEquals(30, nonGuard.size)
+        assertEquals(70, nonGuard.size)
         assertEquals(
-            mapOf("READ" to 8, "SEARCH" to 6, "EDIT" to 10, "WORKFLOW" to 6),
+            mapOf(
+                "READ" to 8, "SEARCH" to 6, "EDIT" to 10, "WORKFLOW" to 6,
+                // v2 suite (2026-12-07): computation tools + real coding work
+                "MATH" to 10, "PHYSICS" to 8, "CHEMISTRY" to 7,
+                "TERMINAL" to 5, "BUGFIX" to 5, "FEATURE" to 5,
+            ),
             nonGuard.groupingBy { it.category }.eachCount(),
         )
         assertEquals(4, tasks.count { it.category == "GUARD" })

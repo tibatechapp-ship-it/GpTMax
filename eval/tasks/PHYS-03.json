@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-03",
+  "category": "PHYSICS",
+  "prompt": "Convert 100 degrees Celsius to Fahrenheit.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"convert\",\"args\":{\"quantity\":\"100 c to f\"},\"why\":\"expect 212\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"100 C = 212 F\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "convert",
+    "contains": [
+      "= 212 f"
+    ]
+  },
+  "expectNote": "temperature exact pin"
+}

@@ -28,11 +28,18 @@ object EvalMetrics {
     /**
      * Required-argument contract per tool, mirrored from ToolRegistry's
      * execute() dispatch. `list_dir` and `finish` accept blank/missing args.
+     * 2026-12-07 tool upgrade: the four computation tools added — compute
+     * accepts `script` OR `expression`; molar needs only `formula` (grams/
+     * moles optional); symbolic needs op+expr (variable/at optional).
      */
     val requiredArgs: Map<String, List<String>> = mapOf(
         "list_dir" to emptyList(),
         "read_file" to listOf("path"),
         "grep" to listOf("pattern"),
+        "compute" to listOf("script"),
+        "convert" to listOf("quantity"),
+        "molar" to listOf("formula"),
+        "symbolic" to listOf("op", "expr"),
         "write_file" to listOf("path", "content"),
         "patch_file" to listOf("path", "diff"),
         "delete_file" to listOf("path"),

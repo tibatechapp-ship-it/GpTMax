@@ -408,12 +408,23 @@ class ProjectMemory(private val dir: File) {
         const val KIND_PROJECT = "project"
 
         /**
+         * 2026-12-07 methodology upgrade: a LESSON is the post-mortem of a
+         * failure — what failed, WHY, and what to try next — recorded by
+         * the agent loop and recalled goal-aware before similar tasks
+         * (the scientific method, step 7). Just under KIND_ERROR in
+         * eviction resistance: a lesson carries the NEXT ACTION, not just
+         * the failure fact.
+         */
+        const val KIND_LESSON = "lesson"
+
+        /**
          * Default eviction resistance per kind. Errors and decisions are
          * the most expensive facts to lose (they prevent repeated failures
          * and repeat work); run notes are the cheapest (history).
          */
         fun DEFAULT_PRIORITY(kind: String): Double = when (kind) {
             KIND_ERROR -> 0.90
+            KIND_LESSON -> 0.88
             KIND_DECISION -> 0.85
             KIND_PREFERENCE -> 0.80
             KIND_PROJECT -> 0.70

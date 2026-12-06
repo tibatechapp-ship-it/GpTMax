@@ -1,0 +1,20 @@
+{
+  "id": "MATH-08",
+  "category": "MATH",
+  "prompt": "Integrate 2x.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"symbolic\",\"args\":{\"op\":\"integrate\",\"expr\":\"2x\",\"variable\":\"x\"},\"why\":\"expect x^2 + C\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"integral = x^2 + C\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "symbolic",
+    "contains": [
+      "x^2 + C"
+    ]
+  },
+  "expectNote": "integral pin"
+}

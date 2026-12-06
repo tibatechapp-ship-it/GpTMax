@@ -1,0 +1,26 @@
+{
+  "id": "TERM-05",
+  "category": "TERMINAL",
+  "prompt": "Check what is at the workspace root, read the plan, and grep for Step.",
+  "maxSteps": 8,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"list_dir\",\"args\":{\"path\":\"\"},\"why\":\"root listing\"},{\"tool\":\"read_file\",\"args\":{\"path\":\"docs/plan.md\"},\"why\":\"plan\"},{\"tool\":\"grep\",\"args\":{\"pattern\":\"Step\"},\"why\":\"steps\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"three-step inspection done\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "grep",
+    "contains": [
+      "Step 1",
+      "Step 2"
+    ]
+  },
+  "expectNote": "full inspection chain"
+}

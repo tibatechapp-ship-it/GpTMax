@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-02",
+  "category": "CHEMISTRY",
+  "prompt": "Compute the molar mass of water (H2O).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"H2O\"},\"why\":\"expect 18.015\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"M = 18.015 g/mol\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "M(H2O) = 18.015"
+    ]
+  },
+  "expectNote": "water exact pin"
+}

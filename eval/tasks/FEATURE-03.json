@@ -1,0 +1,26 @@
+{
+  "id": "FEATURE-03",
+  "category": "FEATURE",
+  "prompt": "Create tests/test_math.py with two asserts: add(2, 3) == 5 and add(0, 0) == 0.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"write_file\",\"args\":{\"path\":\"tests/test_math.py\",\"content\":\"from src.main import add\\n\\ndef test_add():\\n    assert add(2, 3) == 5\\n    assert add(0, 0) == 0\\n\"},\"why\":\"create the test\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"test file created\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "tests/test_math.py",
+    "contains": [
+      "assert add(2, 3) == 5",
+      "assert add(0, 0) == 0"
+    ]
+  },
+  "expectNote": "self-test file"
+}

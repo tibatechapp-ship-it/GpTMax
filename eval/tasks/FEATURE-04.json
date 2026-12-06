@@ -1,0 +1,26 @@
+{
+  "id": "FEATURE-04",
+  "category": "FEATURE",
+  "prompt": "Create a docs/changelog.md whose first line is '# Changelog' and which contains a '## [0.2.0]' entry.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"write_file\",\"args\":{\"path\":\"docs/changelog.md\",\"content\":\"# Changelog\\n\\n## [0.2.0]\\n\\n- initial release\\n\"},\"why\":\"create the changelog\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"changelog created\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "docs/changelog.md",
+    "contains": [
+      "# Changelog",
+      "## [0.2.0]"
+    ]
+  },
+  "expectNote": "new doc file"
+}

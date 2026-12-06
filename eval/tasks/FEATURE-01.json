@@ -1,0 +1,23 @@
+{
+  "id": "FEATURE-01",
+  "category": "FEATURE",
+  "prompt": "Create src/config.json with a feature_flags object that has dark_mode set to true.",
+  "maxSteps": 6,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"write_file\",\"args\":{\"path\":\"src/config.json\",\"content\":\"{\\n  \\\"feature_flags\\\": {\\n    \\\"dark_mode\\\": true\\n  }\\n}\\n\"},\"why\":\"create the config\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"config created\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file",
+    "path": "src/config.json",
+    "content": "{\n  \"feature_flags\": {\n    \"dark_mode\": true\n  }\n}\n"
+  },
+  "expectNote": "exact-content creation"
+}

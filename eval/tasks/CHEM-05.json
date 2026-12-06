@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-05",
+  "category": "CHEMISTRY",
+  "prompt": "How many moles are 36.03 grams of water (H2O)?",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"H2O\",\"grams\":\"36.03\"},\"why\":\"expect exactly 2 mol\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"2 mol\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "36.03 g = 2 mol"
+    ]
+  },
+  "expectNote": "grams-to-moles pin"
+}

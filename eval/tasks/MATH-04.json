@@ -1,0 +1,20 @@
+{
+  "id": "MATH-04",
+  "category": "MATH",
+  "prompt": "Compute 10 factorial.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"print(fact(10))\"},\"why\":\"expect 3628800\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"10! = 3628800\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "3628800"
+    ]
+  },
+  "expectNote": "factorial pin"
+}

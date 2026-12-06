@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-06",
+  "category": "PHYSICS",
+  "prompt": "Convert 1 eV to joules.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"convert\",\"args\":{\"quantity\":\"1 ev to j\"},\"why\":\"expect 1.602176634e-19\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"1 eV = 1.602176634e-19 J\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "convert",
+    "contains": [
+      "1.602176634e-19"
+    ]
+  },
+  "expectNote": "energy exact SI pin"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-01",
+  "category": "CHEMISTRY",
+  "prompt": "Compute the molar mass of glucose (C6H12O6).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"C6H12O6\"},\"why\":\"expect 180.156\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"M = 180.156 g/mol\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "M(C6H12O6) = 180.156"
+    ]
+  },
+  "expectNote": "glucose exact pin"
+}

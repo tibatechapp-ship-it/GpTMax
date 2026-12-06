@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-03",
+  "category": "CHEMISTRY",
+  "prompt": "Compute the molar mass of copper sulfate pentahydrate (CuSO4·5H2O).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"CuSO4\\u00b75H2O\"},\"why\":\"hydrate dot syntax\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"M = 249.677 g/mol\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "= 249.677 g/mol"
+    ]
+  },
+  "expectNote": "hydrate parsing pin"
+}

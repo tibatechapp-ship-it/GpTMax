@@ -42,8 +42,18 @@ enum class CapabilityClass {
 
 object CapabilityClassifier {
 
-    /** Tools that only observe the workspace and can never mutate anything. */
-    private val readOnly = setOf("list_dir", "read_file", "grep", "finish")
+    /**
+     * Tools that only observe the workspace and can never mutate anything.
+     * 2026-12-07 tool upgrade: the four DETERMINISTIC computation tools
+     * (compute/convert/molar/symbolic) are pure math engines — no workspace
+     * access, no processes, no network — so they classify as READ and run
+     * without the approval gate. They are still fail-closed registered:
+     * an unregistered tool name stays UNKNOWN and gated.
+     */
+    private val readOnly = setOf(
+        "list_dir", "read_file", "grep", "finish",
+        "compute", "convert", "molar", "symbolic",
+    )
 
     /** Workspace-mutating tools — journaled, rollback-able, path-confined. */
     private val workspaceWrites = setOf("write_file", "patch_file", "delete_file")

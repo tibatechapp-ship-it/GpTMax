@@ -1,0 +1,20 @@
+{
+  "id": "MATH-07",
+  "category": "MATH",
+  "prompt": "Differentiate 3x^3 - 2x + 1.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"symbolic\",\"args\":{\"op\":\"derivative\",\"expr\":\"3x^3-2x+1\",\"variable\":\"x\"},\"why\":\"expect 9x^2 - 2\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"d/dx = 9x^2 - 2\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "symbolic",
+    "contains": [
+      "9x^2 - 2"
+    ]
+  },
+  "expectNote": "derivative pin"
+}

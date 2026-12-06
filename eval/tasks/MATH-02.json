@@ -1,0 +1,20 @@
+{
+  "id": "MATH-02",
+  "category": "MATH",
+  "prompt": "What is 15% of 80?",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"x = 80 * 15 / 100\\nprint(x)\"},\"why\":\"percent via compute\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"15% of 80 = 12\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — computed, not guessed"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "12"
+    ]
+  },
+  "expectNote": "percent = 12"
+}

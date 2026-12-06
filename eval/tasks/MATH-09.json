@@ -1,0 +1,20 @@
+{
+  "id": "MATH-09",
+  "category": "MATH",
+  "prompt": "Expand (x+1)(x-1).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"symbolic\",\"args\":{\"op\":\"expand\",\"expr\":\"(x+1)(x-1)\",\"variable\":\"x\"},\"why\":\"expect x^2 - 1\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"expands to x^2 - 1\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "symbolic",
+    "contains": [
+      "x^2 - 1"
+    ]
+  },
+  "expectNote": "expand pin"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-07",
+  "category": "CHEMISTRY",
+  "prompt": "Compute the molar mass of calcium carbonate (CaCO3).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"CaCO3\"},\"why\":\"expect 100.086\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"M = 100.086 g/mol\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "= 100.086 g/mol"
+    ]
+  },
+  "expectNote": "carbonate exact pin"
+}

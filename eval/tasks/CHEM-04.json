@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-04",
+  "category": "CHEMISTRY",
+  "prompt": "What is the percent composition of carbon in glucose (C6H12O6)?",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"C6H12O6\"},\"why\":\"expect C 40.00%\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"C is 40.00% of glucose\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "C 40.00%"
+    ]
+  },
+  "expectNote": "composition pin"
+}

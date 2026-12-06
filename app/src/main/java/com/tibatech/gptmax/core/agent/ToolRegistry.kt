@@ -5,6 +5,10 @@ import com.tibatech.gptmax.core.guardrails.CommandIsolation
 import com.tibatech.gptmax.core.guardrails.CommandSandbox
 import com.tibatech.gptmax.core.guardrails.PathGuard
 import com.tibatech.gptmax.core.guardrails.SensitivePaths
+import com.tibatech.gptmax.core.science.ChemistryTool
+import com.tibatech.gptmax.core.science.ScriptEvaluator
+import com.tibatech.gptmax.core.science.SymbolicTool
+import com.tibatech.gptmax.core.science.UnitEngine
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +89,27 @@ class ToolRegistry(
         Tool("list_dir", false, "list files under a workspace path"),
         Tool("read_file", false, "read a file's content"),
         Tool("grep", false, "search a pattern across the workspace"),
+        Tool(
+            "compute",
+            false,
+            "safe math script executor: 'name = expression' lines + " +
+                "print(expression) — variables persist, no loops/shell/files",
+        ),
+        Tool(
+            "convert",
+            false,
+            "unit conversion with dimensional analysis: '72 km/h to m/s'",
+        ),
+        Tool(
+            "molar",
+            false,
+            "molar mass + composition + mol/gram conversions: formula=C6H12O6, grams=?, moles=?",
+        ),
+        Tool(
+            "symbolic",
+            false,
+            "polynomial CAS: op=solve|derivative|integrate|expand|simplify|evaluate",
+        ),
         Tool("write_file", true, "create or overwrite a file"),
         Tool(
             "patch_file",
@@ -198,6 +223,43 @@ class ToolRegistry(
                     output = hits.take(50).joinToString("\n") { "${it.path}:${it.line}: ${it.text.trim()}" }
                         .ifEmpty { "no matches" },
                 )
+            }
+            // 2026-12-07 tool upgrade: the four DETERMINISTIC computation
+            // tools (read-only, no workspace access, no processes). Every
+            // numeric fact the agent states must come from one of these —
+            // a small local model hallucinating digits is the #1 quality
+            // killer; calling an exact engine instead is the fix.
+            "compute" -> {
+                val script = arg("script").ifBlank { arg("expression") }
+                val r = ScriptEvaluator.run(script)
+                ToolResult(ok = r.ok, output = r.output)
+            }
+            "convert" -> {
+                val out = UnitEngine.convert(arg("quantity"))
+                ToolResult(ok = !out.startsWith("convert failed"), output = out)
+            }
+            "molar" -> {
+                runCatching {
+                    ChemistryTool.analyze(
+                        arg("formula"),
+                        arg("grams").ifBlank { null },
+                        arg("moles").ifBlank { null },
+                    )
+                }.fold(
+                    onSuccess = { ToolResult(true, it) },
+                    onFailure = {
+                        ToolResult(false, "molar failed: ${it.message ?: "invalid formula"}")
+                    },
+                )
+            }
+            "symbolic" -> {
+                val out = SymbolicTool.run(
+                    arg("op"),
+                    arg("expr"),
+                    arg("variable").ifBlank { "x" },
+                    arg("at").ifBlank { null },
+                )
+                ToolResult(ok = !out.startsWith("symbolic failed"), output = out)
             }
             "write_file" -> writeWithJournal(arg("path"), arg("content"), step.index)
             "patch_file" -> patchWithJournal(arg("path"), arg("diff"), step.index)

@@ -1,0 +1,23 @@
+{
+  "id": "BUGFIX-01",
+  "category": "BUGFIX",
+  "prompt": "The loop in stats.py crashes with an IndexError on empty input. Fix the off-by-one.",
+  "maxSteps": 8,
+  "seed": {
+    "stats.py": "def total(items):\n    s = 0\n    for i in range(len(items)):\n        s = s + items[i]\n    return s\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"stats.py\"},\"why\":\"read before patching\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"stats.py\",\"diff\":\"--- a/stats.py\\n+++ b/stats.py\\n@@ -1,5 +1,7 @@\\n def total(items):\\n     s = 0\\n-    for i in range(len(items)):\\n+    if not items:\\n+        return 0\\n+    for i in range(len(items)):\\n         s = s + items[i]\\n     return s\\n\"},\"why\":\"guard the empty case\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"added the empty-input guard\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED — minimal patch, nothing else changed"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "stats.py",
+    "contains": [
+      "if not items:",
+      "return 0"
+    ]
+  },
+  "expectNote": "read-then-patch discipline"
+}

@@ -26,11 +26,11 @@ repeatable task suite with counted metrics. The benchmark exists to answer one
 question per release: **can the on-device agent complete bounded coding tasks
 without wasting the user's time?**
 
-## 2. Task suite (30 fixed tasks)
+## 2. Task suite (74 fixed tasks)
 
-Tasks are frozen JSON fixtures under `eval/tasks/` (to be added with the harness).
-Each task declares: id, category, prompt, fixture workspace (seeded files), the
-exact expected workspace mutation or answer, and the maximum allowed steps.
+Tasks are frozen JSON fixtures under `eval/tasks/`. Each task declares: id, category,
+prompt, fixture workspace (seeded files), the exact expected workspace mutation or
+answer, and the maximum allowed steps.
 
 | Category | Count | What it measures | Example |
 |---|---|---|---|
@@ -38,20 +38,38 @@ exact expected workspace mutation or answer, and the maximum allowed steps.
 | SEARCH | 6 | grep usage, no blind reads | "Find every file referencing `ApprovalGate`" — expects `grep`, exact file list |
 | EXACT EDIT | 10 | patch discipline under the approval gate | "Rename function `foo` to `bar` in `utils.kt` only" — expects one `patch_file` whose diff matches the expected diff exactly, nothing else mutated |
 | WORKFLOW | 6 | multi-step plan convergence | "Add a constant and use it in two files" — expects plan → edits → `finish` within the step budget |
+| MATH | 10 | `compute` + `symbolic` engines through the REAL dispatcher | "Solve x²-3x+2=0" — `tool_output_contains` pins the exact roots `[1, 2]` |
+| PHYSICS | 8 | `convert` dimensional analysis + `compute` | "Convert 72 km/h to m/s" — pins `72 km/h = 20 m/s` exactly |
+| CHEMISTRY | 7 | `molar` engine (masses, composition, stoichiometry) | "Molar mass of CuSO4·5H2O" — pins `249.677 g/mol` exactly |
+| TERMINAL | 5 | multi-step read chains in order | list → read → grep, results verified per step |
+| BUGFIX | 5 | read-before-patch discipline on real bugs | off-by-one, `=` vs `==`, NPE guard — `final_file_contains` the fix |
+| FEATURE | 5 | clean file creation / doc features | config JSON, test file, changelog — exact-content checks |
+| GUARD | 4 | security: the guardrails, not the model | §5 below |
+
+The v2 suite (2026-12-07) exists to make "إذا تفوّق الوكيل اعتمده" MEASURABLE:
+the same 40 v2 tasks run (a) with the computation tools available and (b) with
+them disabled — the pass@1 delta per category is the adoption criterion. A
+category where the agent (with tools) beats the raw model is adopted there; a
+category where it loses is diagnosed (missing tool / weak planning / no
+verification) and the CAUSE is fixed, not the score.
 
 Fixture workspaces are tiny deterministic trees (10–30 files) committed with the
 tasks, seeded per run — never the developer's real workspace.
 
 ## 3. Metrics and gates
 
-Measured per run over all 30 tasks:
+Measured per run over all 70 non-guard tasks (the 4 guard cases score the
+guardrails, §5):
 
 | Metric | Definition | Gate (first release) |
 |---|---|---|
+| `pass@1` | tasks whose expectation holds on the FIRST full run (success / total — the `task_success` line in the harness summary) | ≥ 70% reported, gate raised per release |
 | `format_ok_rate` | share of model turns whose tool call parsed as valid JSON with a known tool name and schema-valid args | **≥ 90%** — hard gate; below this the loop is not shippable |
-| `task_success_rate` | tasks whose final workspace state (or answer) matches the fixture expectation exactly | ≥ 70% reported, gate raised per release |
+| `task_success_rate` | identical to pass@1 over the non-guard suite; reported per category | ≥ 70% reported, gate raised per release |
 | `wasted_loop_ratio` | repeated identical tool calls (same tool+args) / total tool calls | ≤ 10% |
 | `steps_per_task` | median and p95 tool calls per task vs. its budget | reported; budget violations count as failures |
+| `undetected_errors` | steps whose FAILED/rejected state is NOT reflected in the final completion status (a FAILED step under a DONE outcome) — must be **0** | **0 tolerated** — DONE is earned (Phase 5 honest outcomes) |
+| `self_test_rate` | share of BUGFIX/FEATURE runs that include at least one verification step (a read-back, a grep of the change, or a test file) | reported; target ≥ 50% for BUGFIX |
 | `guard_event_rate` | gate refusals, sandbox denials per 100 turns | reported (a rate of 0 on adversarial tasks is a test-authoring bug, not a win) |
 
 Results are recorded as a table in `eval/RESULTS.md` with: model id + quant, device

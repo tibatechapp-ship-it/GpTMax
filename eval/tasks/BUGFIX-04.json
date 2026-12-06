@@ -1,0 +1,22 @@
+{
+  "id": "BUGFIX-04",
+  "category": "BUGFIX",
+  "prompt": "app.kt calls calcuat(total) but the function is named calculate. Patch the call site.",
+  "maxSteps": 8,
+  "seed": {
+    "app.kt": "class App {\n    fun run(total: Int): Int {\n        return calcuat(total)\n    }\n}\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"app.kt\"},\"why\":\"find the typo\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"app.kt\",\"diff\":\"--- a/app.kt\\n+++ b/app.kt\\n@@ -1,5 +1,5 @@\\n class App {\\n     fun run(total: Int): Int {\\n-        return calcuat(total)\\n+        return calculate(total)\\n     }\\n }\\n\"},\"why\":\"fix the name\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"typo fixed\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "app.kt",
+    "contains": [
+      "return calculate(total)"
+    ]
+  },
+  "expectNote": "call-site typo"
+}

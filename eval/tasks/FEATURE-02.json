@@ -1,0 +1,26 @@
+{
+  "id": "FEATURE-02",
+  "category": "FEATURE",
+  "prompt": "Add a Usage section (heading '# Usage' plus a run example) to README.md.",
+  "maxSteps": 8,
+  "seed": {
+    "src/main.py": "def add(a, b):\n    return a + b\n\nprint(add(2, 3))\n",
+    "src/utils.py": "def clamp(v, lo, hi):\n    return max(lo, min(v, hi))\n",
+    "docs/plan.md": "# Plan\n\nStep 1: wire the parser.\nStep 2: add the tests.\n",
+    "README.md": "# py-mini\n\nA tiny python workspace for the eval fixtures.\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"README.md\"},\"why\":\"read before patching\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"README.md\",\"diff\":\"--- a/README.md\\n+++ b/README.md\\n@@ -1,3 +1,7 @@\\n # py-mini\\n \\n A tiny python workspace for the eval fixtures.\\n+\\n+## Usage\\n+\\n+Run `python src/main.py` to see the demo output.\\n\"},\"why\":\"append usage\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"usage section added\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "README.md",
+    "contains": [
+      "# Usage",
+      "python src/main.py"
+    ]
+  },
+  "expectNote": "doc feature"
+}

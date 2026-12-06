@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-05",
+  "category": "PHYSICS",
+  "prompt": "Convert 1 atm to kPa.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"convert\",\"args\":{\"quantity\":\"1 atm to kpa\"},\"why\":\"expect 101.325\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"1 atm = 101.325 kPa\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "convert",
+    "contains": [
+      "= 101.325 kpa"
+    ]
+  },
+  "expectNote": "pressure pin"
+}

@@ -18,7 +18,8 @@ import java.io.File
 @Serializable
 data class EvalExpectation(
     /** answer_contains | final_file | final_file_contains | file_deleted |
-     *  grep_output_has_files | guard_refusal | status_is */
+     *  grep_output_has_files | guard_refusal | status_is |
+     *  tool_output_contains (v2: deterministic computation tools) */
     val type: String,
     val path: String? = null,
     val content: String? = null,
@@ -39,7 +40,9 @@ data class EvalTranscript(
 @Serializable
 data class EvalTask(
     val id: String,
-    /** READ | SEARCH | EDIT | WORKFLOW | GUARD */
+    /** READ | SEARCH | EDIT | WORKFLOW | GUARD |
+     *  v2 (2026-12-07): MATH | PHYSICS | CHEMISTRY | TERMINAL |
+     *  BUGFIX | FEATURE */
     val category: String,
     val prompt: String,
     val maxSteps: Int,

@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-02",
+  "category": "PHYSICS",
+  "prompt": "Convert 5 kg to lb.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"convert\",\"args\":{\"quantity\":\"5 kg to lb\"},\"why\":\"pounds\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"5 kg = 11.02311311 lb\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "convert",
+    "contains": [
+      "11.02311311"
+    ]
+  },
+  "expectNote": "mass conversion pin"
+}

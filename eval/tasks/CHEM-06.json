@@ -1,0 +1,20 @@
+{
+  "id": "CHEM-06",
+  "category": "CHEMISTRY",
+  "prompt": "What is the mass of 2 moles of NaCl?",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"molar\",\"args\":{\"formula\":\"NaCl\",\"moles\":\"2\"},\"why\":\"mass from moles\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"116.88 g\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "molar",
+    "contains": [
+      "116.8795386 g"
+    ]
+  },
+  "expectNote": "moles-to-grams pin"
+}

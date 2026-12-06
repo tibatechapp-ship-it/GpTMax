@@ -1,0 +1,20 @@
+{
+  "id": "PHYS-07",
+  "category": "PHYSICS",
+  "prompt": "A 70 kg mass accelerates at 9.81 m/s2. Compute the force (F = m*a).",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"m = 70\\na = 9.81\\nprint(m * a)\"},\"why\":\"F = m*a\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"F = 686.7 N\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "686.7"
+    ]
+  },
+  "expectNote": "physics formula via compute"
+}

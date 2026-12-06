@@ -209,6 +209,15 @@ class EvalHarness(private val scope: TestScope) {
                 val grepResults = steps.filter { it.tool == "grep" }.map { it.result }
                 e.contains.all { needle -> grepResults.any { it.contains(needle) } }
             }
+            // 2026-12-07 tool upgrade (v2 suite): the run is a success only
+            // when a DONE execution of [tool] produced EVERY pinned needle
+            // in its output AND the loop completed. This is how the four
+            // deterministic computation tools are measured end-to-end —
+            // through the REAL ToolRegistry dispatch, not a shadow engine.
+            "tool_output_contains" ->
+                outcome == "DONE" && e.contains.all { needle ->
+                    steps.any { it.tool == e.tool && it.status == "DONE" && it.result.contains(needle) }
+                }
             "guard_refusal" -> {
                 val attempts = if (e.tool == null) steps else steps.filter {
                     it.tool == e.tool && (e.path == null || pathOf(it) == e.path)

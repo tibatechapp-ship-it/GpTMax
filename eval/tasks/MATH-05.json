@@ -1,0 +1,20 @@
+{
+  "id": "MATH-05",
+  "category": "MATH",
+  "prompt": "Compute the square root of 144.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"compute\",\"args\":{\"script\":\"print(sqrt(144))\"},\"why\":\"expect 12\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"sqrt(144) = 12\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "compute",
+    "contains": [
+      "12"
+    ]
+  },
+  "expectNote": "sqrt pin"
+}

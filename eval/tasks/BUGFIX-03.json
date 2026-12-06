@@ -1,0 +1,22 @@
+{
+  "id": "BUGFIX-03",
+  "category": "BUGFIX",
+  "prompt": "In math.py divide averages by zero for empty lists. Patch a guard that returns 0.0.",
+  "maxSteps": 8,
+  "seed": {
+    "math.py": "def average(values):\n    return sum(values) / len(values)\n"
+  },
+  "transcript": {
+    "plan": "[{\"tool\":\"read_file\",\"args\":{\"path\":\"math.py\"},\"why\":\"read the function\"},{\"tool\":\"patch_file\",\"args\":{\"path\":\"math.py\",\"diff\":\"--- a/math.py\\n+++ b/math.py\\n@@ -1,2 +1,4 @@\\n def average(values):\\n-    return sum(values) / len(values)\\n+    if len(values) == 0:\\n+        return 0.0\\n+    return sum(values) / len(values)\\n\"},\"why\":\"zero guard\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"zero-length guard added\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "final_file_contains",
+    "path": "math.py",
+    "contains": [
+      "if len(values) == 0:"
+    ]
+  },
+  "expectNote": "division-by-zero guard"
+}

@@ -280,6 +280,18 @@ class AgentCore(
                             "${step.tool} ${argValue(step, "path")} failed: ${result.output.take(180)}",
                         )
                     }
+                    // 2026-12-07 methodology upgrade (scientific method, step 7):
+                    // a LESSON is the actionable post-mortem — what failed, the
+                    // reason, and the NEXT ACTION — recalled before similar tasks.
+                    runCatching {
+                        memory?.remember(
+                            task.workspaceUri,
+                            ProjectMemory.KIND_LESSON,
+                            "lesson: ${step.tool} failed — reason: ${result.output.take(140)} — " +
+                                "next: change ONE variable (smaller step, different tool, " +
+                                "or verify the current state first)",
+                        )
+                    }
                 }
                 executed += step
                 emit(AgentEvent.StepFinished(step))
@@ -420,6 +432,17 @@ class AgentCore(
                     task.workspaceUri,
                     ProjectMemory.KIND_RUN,
                     "failed: ${(t.message ?: t.javaClass.simpleName).take(200)}",
+                )
+            }
+            // 2026-12-07 methodology upgrade: a crash also leaves a LESSON
+            // (the run-level post-mortem), not just the raw error fact.
+            runCatching {
+                memory?.remember(
+                    task.workspaceUri,
+                    ProjectMemory.KIND_LESSON,
+                    "lesson: run crashed with ${(t.javaClass.simpleName)} — reason: " +
+                        "${(t.message ?: "no message").take(140)} — next: after 3 identical " +
+                        "failures CHANGE strategy (different tool, smaller step)",
                 )
             }
             emit(AgentEvent.Failed(t.message ?: t.javaClass.simpleName))

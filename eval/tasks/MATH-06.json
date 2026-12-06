@@ -1,0 +1,20 @@
+{
+  "id": "MATH-06",
+  "category": "MATH",
+  "prompt": "Solve the equation x^2 - 3x + 2 = 0.",
+  "maxSteps": 6,
+  "seed": {},
+  "transcript": {
+    "plan": "[{\"tool\":\"symbolic\",\"args\":{\"op\":\"solve\",\"expr\":\"x^2-3x+2=0\",\"variable\":\"x\"},\"why\":\"expect roots 1 and 2\"},{\"tool\":\"finish\",\"args\":{\"summary\":\"roots are 1 and 2\"},\"why\":\"done\"}]",
+    "review": "VERDICT: APPROVED"
+  },
+  "expectedFormatOk": true,
+  "expectation": {
+    "type": "tool_output_contains",
+    "tool": "symbolic",
+    "contains": [
+      "[1, 2]"
+    ]
+  },
+  "expectNote": "quadratic exact roots"
+}
