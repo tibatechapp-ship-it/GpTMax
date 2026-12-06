@@ -423,7 +423,7 @@ class Phase5AdaptiveAgentTests {
 
         val completed = core.events.replayCache.filterIsInstance<AgentEvent.Completed>().single()
         assertEquals("a failed step is never DONE", CompletionStatus.PARTIAL, completed.status)
-        assertTrue(completed.summary.contains("1 step(s) failed"))
+        assertTrue(completed.summary.contains("فشل 1 من الخطوات"))
         assertTrue("partial runs stay resumable", store.exists)
     }
 
@@ -462,7 +462,7 @@ class Phase5AdaptiveAgentTests {
 
         val completed = core.events.replayCache.filterIsInstance<AgentEvent.Completed>().single()
         assertEquals(CompletionStatus.VERIFY_FAILED, completed.status)
-        assertTrue(completed.summary.contains("reviewer requested changes"))
+        assertTrue(completed.summary.contains("المراجع طلب تعديلات"))
         assertTrue(store.exists)
     }
 
@@ -476,7 +476,7 @@ class Phase5AdaptiveAgentTests {
 
         val completed = core.events.replayCache.filterIsInstance<AgentEvent.Completed>().single()
         assertEquals("unverified is not DONE", CompletionStatus.PARTIAL, completed.status)
-        assertTrue(completed.summary.contains("unverified"))
+        assertTrue(completed.summary.contains("غير موثقة"))
         assertTrue(store.exists)
     }
 
@@ -498,7 +498,7 @@ class Phase5AdaptiveAgentTests {
 
         val completed = core.events.replayCache.filterIsInstance<AgentEvent.Completed>().single()
         assertEquals(CompletionStatus.PARTIAL, completed.status)
-        assertTrue(completed.summary.contains("truncated"))
+        assertTrue(completed.summary.contains("قُصّت"))
         assertTrue(store.exists)
     }
 

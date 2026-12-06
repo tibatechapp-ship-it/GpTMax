@@ -361,20 +361,20 @@ class AgentCore(
             }
             val outcome = when {
                 rejectedCount > 0 -> CompletionStatus.BLOCKED to
-                    "$rejectedCount step(s) rejected by the user"
+                    "رفض المستخدم $rejectedCount من الخطوات"
                 failedCount > 0 -> CompletionStatus.PARTIAL to
-                    "$failedCount step(s) failed"
+                    "فشل $failedCount من الخطوات"
                 planTruncated -> CompletionStatus.PARTIAL to
                     "قُصّت الخطة إلى $maxSteps خطوة"
                 !reachedFinish || pendingBeforeFinish > 0 -> CompletionStatus.PARTIAL to
-                    if (!reachedFinish) "plan ended without its finish step"
-                    else "$pendingBeforeFinish planned step(s) never ran"
+                    if (!reachedFinish) "توقفت الخطة قبل خطوة الإنهاء"
+                    else "لم تُنفَّذ $pendingBeforeFinish من الخطوات المخططة"
                 else -> when (ReviewClassifier.classify(validation.text)) {
                     ReviewClassifier.Verdict.APPROVED -> CompletionStatus.DONE to ""
                     ReviewClassifier.Verdict.CHANGES_NEEDED -> CompletionStatus.VERIFY_FAILED to
-                        "reviewer requested changes"
+                        "المراجع طلب تعديلات"
                     ReviewClassifier.Verdict.INCONCLUSIVE -> CompletionStatus.PARTIAL to
-                        "reviewer gave no verdict — results are unverified"
+                        "المراجع لم يعطِ حكمًا — النتائج غير موثقة"
                 }
             }
             val (status, reason) = outcome
@@ -592,7 +592,7 @@ class AgentCore(
                 entry.fingerprintBefore -> Unit // never executed — safe to re-run
                 else -> emit(
                     AgentEvent.Log(
-                        "resume check: step ${step.index} ($path) differs from both " +
+                        "فحص الاستئناف: الخطوة ${step.index} ($path) تختلف عن الحالتين " +
                             "journal states — re-approval will re-evaluate against current content",
                     ),
                 )

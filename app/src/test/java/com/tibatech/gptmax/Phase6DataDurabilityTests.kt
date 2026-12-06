@@ -200,7 +200,7 @@ class Phase6DataDurabilityTests {
         val events = core.events.replayCache.toList()
 
         assertTrue(events.filterIsInstance<AgentEvent.Log>()
-            .any { it.message.contains("already applied — skipped") })
+            .any { it.message.contains("تجاوزها") || it.message.contains("already applied — skipped") })
         val completed = events.filterIsInstance<AgentEvent.Completed>().single()
         assertEquals(CompletionStatus.DONE, completed.status)
         assertNull(store.load()) // a DONE run clears its snapshot
@@ -244,7 +244,7 @@ class Phase6DataDurabilityTests {
         val events = core.events.replayCache.toList()
 
         assertTrue(events.filterIsInstance<AgentEvent.Log>()
-            .any { it.message.contains("differs from both") })
+            .any { it.message.contains("تختلف عن الحالتين") || it.message.contains("differs from both") })
         // The stale patch must NOT have clobbered the external edit.
         assertEquals("externally edited", ws.files["App.kt"])
     }
