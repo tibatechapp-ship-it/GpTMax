@@ -22,7 +22,6 @@ import com.tibatech.gptmax.core.router.ChatMessage
 import com.tibatech.gptmax.core.router.LlmRequest
 import com.tibatech.gptmax.core.router.Source
 import com.tibatech.gptmax.data.ServiceLocator
-import com.tibatech.gptmax.data.db.AgentRunEntity
 import com.tibatech.gptmax.data.db.MessageEntity
 import com.tibatech.gptmax.data.repo.DownloadState
 import com.tibatech.gptmax.data.repo.ModelCatalogEntry
@@ -51,7 +50,10 @@ import kotlinx.coroutines.withContext
 
 class ChatViewModel : ViewModel() {
 
-    private val db = ServiceLocator.database
+    // 2026-12-06 pre-delivery review: chat transcripts are SEALED with the
+    // Keystore-backed SecretVault at this repository boundary — the old direct
+    // MessageDao writes stored every bubble as PLAINTEXT in Room.
+    private val transcripts = ServiceLocator.transcripts
     private val router = ServiceLocator.router
 
     // Phase 1 (external review): the chat session is pinned to the granted
@@ -74,11 +76,17 @@ class ChatViewModel : ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val messages: StateFlow<List<MessageEntity>> =
-        _sessionId.flatMapLatest { sid -> db.messageDao().observe(sid) }
+        _sessionId.flatMapLatest { sid -> transcripts.observe(sid) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** Per-request cancellation (review #5): the job is cancelled, not just the engine. */
     private var streamJob: Job? = null
+
+    init {
+        // One-time in-place migration: legacy plaintext transcript rows are
+        // sealed with SecretVault on first launch after the upgrade.
+        viewModelScope.launch { runCatching { transcripts.warmUp() } }
+    }
 
     fun send(text: String) {
         val trimmed = text.trim()
@@ -95,8 +103,8 @@ class ChatViewModel : ViewModel() {
             // that is ever blank.
             val identity = IdentityCard.answer(trimmed)
             if (identity != null) {
-                db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
-                db.messageDao().insert(
+                transcripts.insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
+                transcripts.insert(
                     MessageEntity(sessionId = sid, role = "assistant", content = identity, source = "identity"),
                 )
                 return@launch
@@ -109,8 +117,8 @@ class ChatViewModel : ViewModel() {
             // to the normal model pipeline untouched.
             val science = ScienceOrchestrator.answer(trimmed)
             if (science != null) {
-                db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
-                db.messageDao().insert(
+                transcripts.insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
+                transcripts.insert(
                     MessageEntity(sessionId = sid, role = "assistant", content = science.text, source = "science"),
                 )
                 return@launch
@@ -122,10 +130,10 @@ class ChatViewModel : ViewModel() {
             // the UI flow may still hold the previous project's messages
             // right after a switch, and a stale flow value could leak that
             // thread into the new project's request.
-            val history = db.messageDao().history(sid, 20)
+            val history = transcripts.history(sid, 20)
                 .reversed()
                 .map { ChatMessage(role = it.role, content = it.content) }
-            db.messageDao().insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
+            transcripts.insert(MessageEntity(sessionId = sid, role = "user", content = trimmed))
             val client = router.forTask(com.tibatech.gptmax.core.router.TaskKind.CHAT)
             _badge.value = client.source
 
@@ -158,7 +166,7 @@ class ChatViewModel : ViewModel() {
             // actionable fallback below is substituted instead.
             val answer = InferenceSafety.sanitize(_streamText.value)
                 .ifBlank { IdentityCard.emptyEngineFallback(trimmed) }
-            db.messageDao().insert(
+            transcripts.insert(
                 MessageEntity(
                     sessionId = sid,
                     role = "assistant",
@@ -192,7 +200,10 @@ class AgentViewModel : ViewModel() {
 
     private val core = ServiceLocator.agentCore
     private val approval = ServiceLocator.approvalGate
-    private val db = ServiceLocator.database
+    // 2026-12-06 pre-delivery review: run goals/summaries are SEALED with the
+    // Keystore-backed SecretVault at the repository boundary — no plaintext
+    // goal text in Room anymore.
+    private val transcripts = ServiceLocator.transcripts
 
     // Phase 1 (external review): runs are pinned to the workspace they
     // started on; a mid-run switch cancels the run (and any pending
@@ -253,7 +264,7 @@ class AgentViewModel : ViewModel() {
                         resumable.value =
                             if (e.status == CompletionStatus.DONE) null else resumeStore.load()
                         if (runRowId != 0L) {
-                            db.agentRunDao().finish(
+                            transcripts.finishRun(
                                 runRowId, e.status.toPhase().name, e.summary,
                                 System.currentTimeMillis(),
                             )
@@ -264,7 +275,7 @@ class AgentViewModel : ViewModel() {
                         // Phase 3: a cancelled/failed run stays resumable.
                         resumable.value = resumeStore.load()
                         if (runRowId != 0L) {
-                            db.agentRunDao().finish(
+                            transcripts.finishRun(
                                 runRowId, AgentPhase.FAILED.name, e.error,
                                 System.currentTimeMillis(),
                             )
@@ -329,7 +340,7 @@ class AgentViewModel : ViewModel() {
         logs.value = emptyList()
         perf.value = emptyList()
         viewModelScope.launch {
-            runRowId = db.agentRunDao().insert(AgentRunEntity(goal = trimmed, phase = "PLANNING"))
+            runRowId = transcripts.insertRun(trimmed, "PLANNING")
             core.run(
                 AgentTask(
                     id = UUID.randomUUID().toString(),
@@ -361,7 +372,7 @@ class AgentViewModel : ViewModel() {
         perf.value = emptyList()
         pinnedWorkspaceUri = current
         viewModelScope.launch {
-            runRowId = db.agentRunDao().insert(AgentRunEntity(goal = snapshot.goal, phase = "ACTING"))
+            runRowId = transcripts.insertRun(snapshot.goal, "ACTING")
             core.run(
                 AgentTask(
                     id = snapshot.taskId,
