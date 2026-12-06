@@ -56,6 +56,21 @@ object SensitivePaths {
         if (parts.any { it in NAMES }) return true
         if (parts.any { part -> NAME_PREFIXES.any { part.startsWith(it) } }) return true
         if (EXTENSIONS.any { clean.endsWith(it) }) return true
+        // 2026-12-07 review (read/write asymmetry): fragment matching ran on
+        // DIRECTORY components only, so a top-level `secrets.md` or
+        // `credentials.md` was READABLE while isProtectedFromWrite (which
+        // fragment-checks the final NAME) refused to write it — the model
+        // could read exactly the files it could never write. Word-bounded
+        // fragment matching on the final name closes the gap while keeping
+        // UI files like CredentialsScreen.kt readable (there the fragment is
+        // glued to more word characters, so it is not a word-boundary hit).
+        val name = parts.last()
+        if (DIR_FRAGMENTS.any { frag ->
+                Regex("(^|[^a-z0-9])$frag([^a-z0-9]|$)").containsMatchIn(name)
+            }
+        ) {
+            return true
+        }
         val dirs = parts.dropLast(1)
         return dirs.any { dir -> DIR_FRAGMENTS.any { dir.contains(it) } }
     }

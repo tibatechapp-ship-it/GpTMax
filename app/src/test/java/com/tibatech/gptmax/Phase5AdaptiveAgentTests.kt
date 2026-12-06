@@ -639,4 +639,14 @@ class Phase5AdaptiveAgentTests {
             """.trimIndent()
         }
     }
+    @Test
+    fun `miscounted or truncated hunk is refused instead of partially applied`() {
+        val original = "a\nb\nc\n"
+        // Header declares 3 old lines but the body carries only 2 — GNU patch
+        // refuses this; the old parser silently applied the partial hunk.
+        val r = UnifiedDiff.apply(original, "@@ -1,3 +1,3 @@\n a\n-b\n+c\n")
+        assertFalse(r.ok)
+        assertTrue("error mentions the count mismatch: " + r.error, r.error!!.contains("miscounted"))
+    }
+
 }

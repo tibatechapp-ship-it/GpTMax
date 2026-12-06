@@ -31,9 +31,29 @@ class SaveTransaction(private val workspace: WorkspaceOps) {
         if (SensitivePaths.isProtectedFromWrite(clean)) {
             return Outcome(false, SensitivePaths.describeWrite(clean))
         }
+        // 2026-12-07 review: the symlink-containment choke point that all
+        // three agent mutators run (ToolRegistry) was missing on the editor
+        // save — the fourth mutator. PathGuard is purely lexical, so this is
+        // the only canonical-path defense a filesystem-backed workspace gets.
+        if (workspace.resolvesOutsideRoot(clean)) {
+            return Outcome(false, "blocked: the path resolves outside the granted workspace root")
+        }
 
-        val wrote = runCatching { workspace.write(clean, content) }.getOrDefault(false)
-        if (!wrote) return Outcome(false, "save failed — your changes are NOT saved yet")
+        val writeAttempt = runCatching { workspace.write(clean, content) }
+        if (writeAttempt.isFailure || !writeAttempt.getOrDefault(false)) {
+            // 2026-12-07 review: the underlying cause (SAF permission revoked,
+            // disk full…) was swallowed — the user saw a generic message and
+            // could not act on it. Surface the reason.
+            val why = writeAttempt.exceptionOrNull()?.message
+            return Outcome(
+                false,
+                if (why.isNullOrBlank()) {
+                    "save failed — your changes are NOT saved yet"
+                } else {
+                    "save failed: $why — your changes are NOT saved yet"
+                },
+            )
+        }
 
         // Read-back verify: an externally rewritten file must not count as saved.
         val back = runCatching { workspace.read(clean) }.getOrNull()

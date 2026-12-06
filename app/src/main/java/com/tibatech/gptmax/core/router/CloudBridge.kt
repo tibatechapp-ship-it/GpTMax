@@ -1,6 +1,7 @@
 package com.tibatech.gptmax.core.router
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -142,6 +143,13 @@ class CloudBridge(
                 var timedOut = false
                 var capped = false
                 while (true) {
+                    // 2026-12-07 review: chat cancel() cancelled the coroutine
+                    // but the blocking readLine() kept the socket and the IO
+                    // thread until the next line/read-timeout, and late deltas
+                    // kept mutating the stream state. Check cancellation at
+                    // EVERY loop head so a cancel exits promptly (the response
+                    // is closed by use{} on the way out).
+                    coroutineContext.ensureActive()
                     val line = reader.readLine() ?: break
                     if (System.nanoTime() > deadline) {
                         timedOut = true

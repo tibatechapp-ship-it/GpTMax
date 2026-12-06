@@ -149,6 +149,18 @@ class WriteJournal(
                         throw java.io.IOException("journal rename failed for $name")
                     }
                 }
+                // 2026-12-07 review: the RENAMED files are fsynced, but the
+                // directory entry itself is not durable until the directory is
+                // synced — a power loss could otherwise drop the rename.
+                // Best effort: some platforms refuse to open a directory
+                // channel, and skipping the sync only ever DROPS an entry
+                // (the step re-runs with re-approval) — the safe direction.
+                runCatching {
+                    java.nio.channels.FileChannel.open(
+                        d.toPath(),
+                        java.nio.file.StandardOpenOption.READ,
+                    ).use { it.force(true) }
+                }
                 if (entry.previousContent != null) {
                     durableWrite(beforeFile(meta.seq), entry.previousContent)
                 }
@@ -165,6 +177,26 @@ class WriteJournal(
             while (index.size > maxEntries) dropOldest()
         }
         return entry
+    }
+
+    /**
+     * 2026-12-07 review (cross-run scoping): journal entries were keyed by
+     * (path, stepIndex) with NO task scoping and NO clearing between runs —
+     * a fresh run B that crashed before journaling its own write could have
+     * resume verification match run A's stale entry (same path, same step
+     * position) and silently skip B's write. AgentCore now calls [clear] at
+     * the start of every FRESH run (never on resume), so the journal only
+     * ever holds the CURRENT run's entries.
+     */
+    fun clear() {
+        index.clear()
+        cache.clear()
+        val d = dir ?: return
+        runCatching {
+            d.listFiles { f -> f.name.startsWith("jnl-") }?.forEach { f ->
+                runCatching { f.delete() }
+            }
+        }
     }
 
     /** Snapshot of every kept entry (bounded by [maxEntries]). */
@@ -198,6 +230,14 @@ class WriteJournal(
                 File(d, afterFile(meta.seq)).takeIf { it.exists() }?.readText(Charsets.UTF_8)
             } else {
                 null
+            }
+            // 2026-12-07 review: a MISSING side file while the meta asserts
+            // the content existed must not surface a hollow entry (rollback
+            // would silently restore nothing). Treat the entry as corrupt.
+            if ((meta.hadPreviousContent && before == null) ||
+                (meta.hadNewContent && after == null)
+            ) {
+                return null
             }
             before to after
         } else {
@@ -244,6 +284,13 @@ class WriteJournal(
             // grow without bound across runs.
             val keep = index.map { it.seq }.toSet()
             d.listFiles { f -> f.name.startsWith("jnl-") }?.forEach { f ->
+                // 2026-12-07 review: stage files ("*.tmp") of a KEPT seq
+                // (crash between stage-write and rename) must be swept too,
+                // not only whole-file orphans.
+                if (f.name.endsWith(".tmp")) {
+                    runCatching { f.delete() }
+                    return@forEach
+                }
                 val seq = f.name.removePrefix("jnl-").substringBefore('.').toLongOrNull()
                 if (seq == null || seq !in keep) runCatching { f.delete() }
             }

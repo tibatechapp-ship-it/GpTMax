@@ -74,7 +74,9 @@ object InferenceSafety {
             if (sb.length >= maxChars) break
             when {
                 c == '\n' || c == '\r' || c == '\t' -> sb.append(c)
-                c < ' ' -> sb.append(' ')
+                // 2026-12-07 review: DEL and C1 control characters survived
+                // sanitization — cosmetic/spoofing risk in the transcript.
+                c < ' ' || c == '\u007F' || c in '\u0080'..'\u009F' -> sb.append(' ')
                 else -> sb.append(c)
             }
         }
@@ -86,10 +88,19 @@ object InferenceSafety {
     }
 
     private fun hasControlChars(text: String): Boolean =
-        text.any { it < ' ' && it != '\n' && it != '\r' && it != '\t' }
+        text.any {
+            (it < ' ' && it != '\n' && it != '\r' && it != '\t') ||
+                it == '\u007F' || it in '\u0080'..'\u009F'
+        }
 
-    /** Temperature clamped to the valid sampling range [0, 2]. */
-    fun clampTemperature(value: Float?): Float? = value?.coerceIn(0f, 2f)
+    /**
+     * Temperature clamped to the valid sampling range [0, 2]. 2026-12-07
+     * review: coerceIn does not remove NaN — a corrupt settings float must
+     * not reach the sampler (with -ffinite-math-only the comparison is
+     * undefined), so NaN is treated as "unset".
+     */
+    fun clampTemperature(value: Float?): Float? =
+        value?.takeIf { !it.isNaN() }?.coerceIn(0f, 2f)
 
     /** maxTokens clamped to [1, upper] so a broken setting cannot OOM. */
     fun clampMaxTokens(value: Int?, upper: Int = MAX_TOKENS_CEILING): Int? =

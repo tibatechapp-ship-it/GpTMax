@@ -23,7 +23,10 @@ find_library(log-lib log)
 target_link_libraries(gptmax PRIVATE llama ${log-lib})
 
 # arm64 codegen for Cortex-X/A7xx-class cores (dotprod is standard on target devices).
+# 2026-12-07 review: -ffast-math REMOVED — this bridge TU does no float-heavy
+# math, and ffast-math implies -ffinite-math-only, making NaN comparisons
+# undefined (a corrupt sampler float would be UB). llama.cpp is compiled
+# separately without it.
 target_compile_options(gptmax PRIVATE
-    -ffast-math
     -fvisibility=hidden
 )

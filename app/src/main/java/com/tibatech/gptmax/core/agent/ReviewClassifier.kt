@@ -36,10 +36,22 @@ object ReviewClassifier {
         }
 
         val head = text.take(400)
-        // Legacy protocol: a bare "APPROVED" anywhere near the top.
-        if (Regex("(?i)\\bapproved\\b").containsMatchIn(head) &&
-            !Regex("(?i)not\\s+approved").containsMatchIn(head)
-        ) {
+        // Legacy protocol: a bare "APPROVED" near the top. 2026-12-07 review:
+        // a single `not\s+approved` guard missed the reviewer phrasings
+        // "never approved", "cannot be approved", "isn't approved", … — each
+        // contains \bapproved\b and fabricated a DONE. Approval now requires
+        // an "approved" line whose PRE-match span carries no negator; a
+        // false-negative here only forces a re-review (fail-closed), a
+        // false-positive fabricated a success.
+        val approvalRegex = Regex("(?i)\\bapproved\\b")
+        val negatorRegex = Regex(
+            "(?i)\\b(not|never|no|cannot|can't|isn't|wasn't|shouldn't|mustn't|won't|without)\\b",
+        )
+        val legacyApproved = head.lineSequence().any { line ->
+            val m = approvalRegex.find(line) ?: return@any false
+            !negatorRegex.containsMatchIn(line.take(m.range.first))
+        }
+        if (legacyApproved) {
             return Verdict.APPROVED
         }
         // Explicit negative language without any approval marker.

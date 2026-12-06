@@ -139,6 +139,54 @@ object CommandIsolation {
             }
         }
 
+        // 2026-12-07 security review (HIGH): sed's DSL embeds FILENAMES
+        // inside the script text — toybox sed parses `w FILE`, `r FILE`,
+        // `W FILE` and the `s///w FILE` flag, taking everything after the
+        // letter (zero-or-more spaces skipped) as the path (verified against
+        // toybox sed.c). A token like `w/data/.../file` carries an ABSOLUTE
+        // path that none of the argv-prefix rules below can see (the token
+        // starts with 'w', not '/'). Every script must pass the walker.
+        if (binary.lowercase() == "sed") {
+            var expectScript = false
+            var scriptSeen = false
+            for (token in argv.drop(1)) {
+                val t = token.removeSurrounding("'").removeSurrounding("\"")
+                when {
+                    expectScript -> {
+                        if (!isSafeSedScript(t)) return Verdict.Denied(sedScriptReason(token))
+                        expectScript = false
+                    }
+                    // Script FILES bypass script validation entirely (the
+                    // file's CONTENT is never argv) — denied outright.
+                    t == "-f" || t.startsWith("-f") ||
+                        t == "--file" || t.startsWith("--file=") || t.startsWith("--file") -> {
+                        return Verdict.Denied(
+                            "sed script files are not allowed — pass the script inline",
+                        )
+                    }
+                    t == "-e" -> expectScript = true
+                    t.startsWith("-e") && t.length > 2 -> {
+                        if (!isSafeSedScript(t.drop(2))) return Verdict.Denied(sedScriptReason(token))
+                    }
+                    t.startsWith("--expression=") -> {
+                        if (!isSafeSedScript(t.dropAfterFirst('='))) {
+                            return Verdict.Denied(sedScriptReason(token))
+                        }
+                    }
+                    t.startsWith("-") -> Unit // other flags: -n, -E, --quiet… (flag-guarded above)
+                    !scriptSeen -> {
+                        // First positional argument IS the script.
+                        scriptSeen = true
+                        if (!isSafeSedScript(t)) return Verdict.Denied(sedScriptReason(token))
+                    }
+                    else -> Unit // remaining positionals are input files
+                }
+            }
+            if (expectScript) {
+                return Verdict.Denied("-e requires an inline sed script argument")
+            }
+        }
+
         for (token in argv) {
             if (token.length > MAX_TOKEN_LENGTH) return Verdict.Denied("argument too long")
             if (FORBIDDEN_CHARS.any { it in token }) {
@@ -173,11 +221,121 @@ object CommandIsolation {
             if (bare.startsWith("--") && bare.contains('/')) {
                 return Verdict.Denied("flags cannot carry paths ('$token') — pass the path as an argument")
             }
+            // 2026-12-07 security review (HIGH): toybox accepts ATTACHED values
+            // for argument-taking short flags (lib/args.c: "Handle -xblah and
+            // -x blah") — `grep -f/data/.../db` smuggles an absolute path past
+            // every prefix rule (the token starts with '-', not '/'). Any
+            // single-dash token carrying '/' is denied, EXCEPT the delimiter
+            // idiom `-d/` / `-t/` (one flag char + one slash = '/' used as the
+            // delimiter itself for cut/paste).
+            if (bare.startsWith("-") && !bare.startsWith("--") && bare.contains('/')) {
+                if (!Regex("^-[a-zA-Z]/$").matches(bare)) {
+                    return Verdict.Denied(
+                        "attached flag values cannot carry paths ('$token')",
+                    )
+                }
+            }
             if (bare.split('/').any { it == ".." }) {
                 return Verdict.Denied("parent traversal ('..') is not allowed — paths are relative to the workspace snapshot")
             }
         }
         return Verdict.Allowed(argv)
+    }
+
+    /**
+     * 2026-12-07 security review: safe-sed-script walker. Allows only sed
+     * commands that CANNOT touch a file or spawn a process — `r`, `w`, `W`
+     * (file primitives) and `e` (shell execution) are denied; the `s///w`
+     * write-file flag and the `e` flag are denied inside substitutions; `-f`
+     * script files are denied at the call site. Addresses, substitutions,
+     * transliterations, text commands, labels and block braces are walked;
+     * ANY unrecognized construct is denied (fail-closed).
+     */
+    private fun isSafeSedScript(script: String): Boolean {
+        val n = script.length
+        var i = 0
+
+        /** Skips a delimited section starting after the opening delimiter. */
+        fun skipSection(start: Int, delim: Char): Int {
+            var j = start
+            while (j < n && (script[j] != delim || (j > 0 && script[j - 1] == '\\'))) j++
+            return if (j < n) j + 1 else -1
+        }
+
+        while (i < n) {
+            val c = script[i]
+            when {
+                c.isWhitespace() || c == ';' -> i++
+                c.isDigit() || c == '$' || c == ',' || c == '!' ||
+                    c == '+' || c == '-' || c == '~' -> i++
+                c == '{' || c == '}' -> i++
+                c == '#' -> return false // comments hide commands — deny outright
+                c == '/' -> { // regex address: skip to the unescaped closing '/'
+                    val end = skipSection(i + 1, '/')
+                    if (end < 0) return false
+                    i = end
+                }
+                c == '\\' && i + 1 < n -> { // \c…c custom-delimiter regex address
+                    val delim = script[i + 1]
+                    val end = skipSection(i + 2, delim)
+                    if (end < 0) return false
+                    i = end
+                }
+                c == 's' -> {
+                    if (i + 1 >= n) return false
+                    val delim = script[i + 1]
+                    if (delim.isLetterOrDigit() || delim == '\\') return false
+                    var end = skipSection(i + 2, delim) // regex part
+                    if (end < 0) return false
+                    end = skipSection(end, delim) // replacement part
+                    if (end < 0) return false
+                    i = end
+                    while (i < n && !script[i].isWhitespace() && script[i] != ';') {
+                        when (script[i]) {
+                            'g', 'p', 'i', 'I', 'm', 'M' -> i++
+                            in '1'..'9' -> i++
+                            // 'w FILE' writes a file; 'e' executes shell — both DENIED
+                            else -> return false
+                        }
+                    }
+                }
+                c == 'y' -> {
+                    if (i + 1 >= n) return false
+                    val delim = script[i + 1]
+                    if (delim.isLetterOrDigit() || delim == '\\') return false
+                    var end = skipSection(i + 2, delim)
+                    if (end < 0) return false
+                    end = skipSection(end, delim)
+                    if (end < 0) return false
+                    i = end
+                }
+                c == 'a' || c == 'i' || c == 'c' -> { // text commands — inert payload
+                    i++
+                    if (i < n && script[i] == '\\') i++
+                    while (i < n && script[i] != ';') i++
+                }
+                c == 'b' || c == 't' || c == 'T' || c == ':' -> { // labels — inert names
+                    i++
+                    while (i < n && script[i] != ';' && !script[i].isWhitespace()) i++
+                }
+                // 'r FILE' / 'w FILE' / 'W FILE' read+emit / write files,
+                // 'e' executes a shell command — all DENIED.
+                c == 'r' || c == 'w' || c == 'W' || c == 'e' -> return false
+                c in "nNdDgGhHxlpPqQ=" -> i++
+                c == 'v' -> i++
+                else -> return false // unknown construct — deny-closed
+            }
+        }
+        return true
+    }
+
+    private fun sedScriptReason(token: String): String =
+        "sed scripts may not reference files or run commands ('$token') — " +
+            "only substitutions, selections and formatting are allowed"
+
+    private fun String.dropAfterFirst(sep: Char): String {
+        val idx = indexOf(sep)
+        return if (idx < 0) "" else substring(idx + 1)
     }
 
     /**

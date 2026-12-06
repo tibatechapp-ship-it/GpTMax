@@ -87,7 +87,12 @@ class ProjectMemory(private val dir: File) {
                 val file = fileFor(workspaceKey)
                 val facts = readFacts(file).toMutableList()
                 val now = System.currentTimeMillis()
-                val existing = facts.indexOfFirst { it.kind == kind && it.text == clean }
+                // 2026-12-07 review: dedup must compare the STORED (capped)
+                // kind — comparing the full kind against a truncated stored
+                // value made consolidation silently miss for kinds over
+                // KIND_MAX and append a duplicate on every call.
+                val cappedKind = kind.trim().take(KIND_MAX)
+                val existing = facts.indexOfFirst { it.kind == cappedKind && it.text == clean }
                 if (existing >= 0) {
                     // Consolidation: a repeated fact is a RELEVANT fact.
                     val old = facts[existing]
@@ -99,10 +104,10 @@ class ProjectMemory(private val dir: File) {
                     return@runCatching
                 }
                 facts += MemoryFact(
-                    kind = kind.take(KIND_MAX),
+                    kind = cappedKind,
                     text = clean.take(TEXT_MAX),
                     at = now,
-                    priority = (priority ?: DEFAULT_PRIORITY(kind)).coerceIn(0.0, 1.0),
+                    priority = (priority ?: DEFAULT_PRIORITY(cappedKind)).coerceIn(0.0, 1.0),
                     hits = 1,
                     lastUsed = now,
                 )
@@ -233,7 +238,13 @@ class ProjectMemory(private val dir: File) {
 
     /** Clears one workspace's memory (idempotent). */
     fun clear(workspaceKey: String?) {
-        runCatching { fileFor(workspaceKey).delete() }
+        // 2026-12-07 review: [clear] is a MUTATOR like remember/pin/forget —
+        // it must hold [lock], otherwise a concurrent remember() can delete-
+        // then-recreate the file behind it and the user's "clear memory"
+        // is silently undone (lost-update race the lock exists to prevent).
+        runCatching {
+            synchronized(lock) { fileFor(workspaceKey).delete() }
+        }
     }
 
     // ---------------------------------------------------------------- scoring

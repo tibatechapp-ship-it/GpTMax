@@ -42,6 +42,18 @@ class WorkspaceRepository(private val context: Context) : WorkspaceOps {
 
     /** Persists tree access so restarts keep the workspace. */
     fun setRoot(uri: Uri): Boolean = runCatching {
+        // 2026-12-07 review: persistable grants ACCUMULATE — Android caps
+        // them (128) and past the cap new grants fail silently. Release the
+        // previous tree before taking the new one.
+        _root.value?.uri?.let { old ->
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    old,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+        }
         context.contentResolver.takePersistableUriPermission(
             uri,
             android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -65,6 +77,10 @@ class WorkspaceRepository(private val context: Context) : WorkspaceOps {
         if (SensitivePaths.isSensitive(path)) return@withContext null
         val file = resolve(path) ?: return@withContext null
         if (!file.isFile || !file.canRead()) return@withContext null
+        // 2026-12-07 review: readBytes() was UNBOUNDED — the editor lists
+        // every file in the granted folder, and tapping a multi-GB GGUF or
+        // video would OOM the app. Files over the editor budget are refused.
+        if (file.length() > MAX_READ_BYTES) return@withContext null
         context.contentResolver.openInputStream(file.uri)?.use { stream ->
             stream.readBytes().toString(Charsets.UTF_8)
         }
@@ -188,5 +204,8 @@ class WorkspaceRepository(private val context: Context) : WorkspaceOps {
             ".hpp", ".go", ".rs", ".md", ".txt", ".xml", ".json", ".yaml", ".yml",
             ".html", ".css", ".gradle", ".kts", ".toml", ".sh",
         )
+
+        /** 2026-12-07 review: editor read budget — files above it are refused. */
+        const val MAX_READ_BYTES: Long = 8L * 1024 * 1024
     }
 }

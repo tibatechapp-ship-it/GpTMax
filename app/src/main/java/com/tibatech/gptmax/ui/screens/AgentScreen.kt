@@ -176,9 +176,18 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                 item { TerminalConsole(logs) }
             }
         }
-        LaunchedEffect(logs.size, steps.size) {
-            val target = listState.layoutInfo.totalItemsCount - 1
-            if (target > 0) listState.animateScrollToItem(target)
+        LaunchedEffect(logs.size, steps.size, approval != null) {
+            // 2026-12-07 review: the approval card sits ABOVE the steps and
+            // the terminal, but the old effect always scrolled to the LAST
+            // item — the card with the موافقة/رفض buttons landed above the
+            // viewport exactly when it appeared. When an approval is pending,
+            // scroll TO the card instead (item 0/1: resume banner comes first).
+            val target = if (approval != null) {
+                if (resumable != null) 1 else 0
+            } else {
+                listState.layoutInfo.totalItemsCount - 1
+            }
+            if (target >= 0) listState.animateScrollToItem(target)
         }
     }
 }

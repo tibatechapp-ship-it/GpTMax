@@ -5,10 +5,11 @@ import com.tibatech.gptmax.bridge.OnTokenListener
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Local-first engine: wraps the JNI llama.cpp bridge behind [LlmClient].
@@ -56,8 +57,15 @@ class LocalEngine(
             }.getOrDefault(false)
         }
 
-    fun unload() {
-        runCatching { LlamaBridge.nativeFree() }
+    /**
+     * 2026-12-07 review: [nativeFree] takes the native engine mutex — calling
+     * it on the MAIN dispatcher could freeze the UI behind a running
+     * generation (ANR). Suspend + Default keeps load/unload symmetric.
+     */
+    suspend fun unload() {
+        withContext(Dispatchers.Default) {
+            runCatching { LlamaBridge.nativeFree() }
+        }
     }
 
     fun cancel() {
@@ -96,19 +104,34 @@ class LocalEngine(
             // scope cancellation we now drive the cooperative native stop
             // (the JNI token loop checks the flag between tokens).
             //
-            // 2026-12-06 pre-delivery review: the INTERNAL deadline is no
+            // 2026-12-06 review: the INTERNAL deadline is no
             // longer rethrown as a cancellation. withTimeout throws
             // TimeoutCancellationException (a CancellationException), and
             // rethrowing it crossed InferenceRouter.completeWithFallback and
             // AgentCore's `if (t is CancellationException) throw t` — the run
             // ended with NO terminal event (ghost run, spinner stuck) and the
-            // cloud fallback never fired. withTimeoutOrNull converts the
-            // internal deadline into a TYPED failure the router can fall back
-            // on; a genuine EXTERNAL cancellation still propagates.
+            // cloud fallback never fired. The internal deadline converts into
+            // a TYPED failure the router can fall back on; a genuine EXTERNAL
+            // cancellation still propagates.
+            //
+            // 2026-12-07 review fix: withTimeoutOrNull cannot interrupt a
+            // BLOCKING JNI call — the deadline fired only AFTER the native
+            // call returned, so a genuinely hung generation kept the engine
+            // mutex forever and the Models screen refused load/unload. A
+            // watchdog coroutine now drives the cooperative nativeStop()
+            // (mutex-free by JNI contract) WHILE the call is in flight; when
+            // it fired, the partial output becomes the SAME typed failure the
+            // deadline path always produced.
             val text = try {
                 generationMutex.withLock {
-                    val generated = withTimeoutOrNull(GENERATION_TIMEOUT_MS) {
-                        LlamaBridge.nativeGenerate(
+                    val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val watchdog = launch {
+                        delay(GENERATION_TIMEOUT_MS)
+                        timedOut.set(true)
+                        runCatching { LlamaBridge.nativeStop() }
+                    }
+                    try {
+                        val generated = LlamaBridge.nativeGenerate(
                             prompt = prompt,
                             maxTokens = maxTokens,
                             temperature = temperature,
@@ -120,18 +143,19 @@ class LocalEngine(
                                 }
                             },
                         )
+                        if (timedOut.get()) {
+                            return@withContext LlmResult(
+                                text = InferenceSafety.failure(
+                                    "local generation exceeded the " +
+                                        "${GENERATION_TIMEOUT_MS / 60_000} min budget — stopped",
+                                ),
+                                source = Source.LOCAL,
+                            )
+                        }
+                        generated
+                    } finally {
+                        watchdog.cancel()
                     }
-                    if (generated == null) {
-                        runCatching { LlamaBridge.nativeStop() }
-                        return@withContext LlmResult(
-                            text = InferenceSafety.failure(
-                                "local generation exceeded the " +
-                                    "${GENERATION_TIMEOUT_MS / 60_000} min budget — stopped",
-                            ),
-                            source = Source.LOCAL,
-                        )
-                    }
-                    generated
                 }
             } catch (ce: CancellationException) {
                 runCatching { LlamaBridge.nativeStop() }

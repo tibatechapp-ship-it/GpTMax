@@ -178,9 +178,17 @@ object UnifiedDiff {
         val newLines: List<String>,
         val oldNoNl: Boolean,
         val newNoNl: Boolean,
+        /** Declared counts from the @@ header (GNU default 1 when omitted). */
+        val declaredOldCount: Int,
+        val declaredNewCount: Int,
     )
 
-    private class HunkBuilder(val oldStart: Int, val newStart: Int) {
+    private class HunkBuilder(
+        val oldStart: Int,
+        val newStart: Int,
+        val declaredOldCount: Int,
+        val declaredNewCount: Int,
+    ) {
         val oldLines = mutableListOf<String>()
         val newLines = mutableListOf<String>()
         var oldNoNl = false
@@ -188,7 +196,16 @@ object UnifiedDiff {
         var lastMinus = false
         var lastPlus = false
 
-        fun build() = Hunk(oldStart, newStart, oldLines.toList(), newLines.toList(), oldNoNl, newNoNl)
+        fun build() = Hunk(
+            oldStart,
+            newStart,
+            oldLines.toList(),
+            newLines.toList(),
+            oldNoNl,
+            newNoNl,
+            declaredOldCount,
+            declaredNewCount,
+        )
     }
 
     private class Parsed(val hunks: List<Hunk>, val error: String?)
@@ -210,7 +227,17 @@ object UnifiedDiff {
             val m = header.find(line)
             if (m != null) {
                 cur?.let { hunks += it.build() }
-                cur = HunkBuilder(m.groupValues[1].toInt(), m.groupValues[3].toInt())
+                // GNU diff semantics: an omitted ",count" means exactly 1.
+                // 2026-12-07 review: the declared counts were parsed and
+                // DISCARDED — a truncated or miscounted hunk applied PARTIALLY
+                // (silently half-applied edit) instead of being refused. The
+                // counts are now validated below, fail-closed.
+                cur = HunkBuilder(
+                    m.groupValues[1].toInt(),
+                    m.groupValues[3].toInt(),
+                    m.groupValues[2].ifEmpty { "1" }.toInt(),
+                    m.groupValues[4].ifEmpty { "1" }.toInt(),
+                )
                 continue
             }
             val b = cur
@@ -266,6 +293,19 @@ object UnifiedDiff {
             }
         }
         cur?.let { hunks += it.build() }
+        // 2026-12-07 review: validate declared hunk line counts. GNU `patch`
+        // refuses a hunk whose body does not match its header ("malformed
+        // patch"); silently applying half of it produces a corrupted file.
+        for ((idx, h) in hunks.withIndex()) {
+            if (h.oldLines.size != h.declaredOldCount || h.newLines.size != h.declaredNewCount) {
+                return Parsed(
+                    emptyList(),
+                    "hunk #${idx + 1} declares -${h.declaredOldCount},+${h.declaredNewCount} lines " +
+                        "but contains ${h.oldLines.size},${h.newLines.size} — the patch is " +
+                        "truncated or miscounted; regenerate the diff",
+                )
+            }
+        }
         return Parsed(hunks, null)
     }
 

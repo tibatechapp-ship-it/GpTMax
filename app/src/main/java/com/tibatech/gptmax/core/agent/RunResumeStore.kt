@@ -96,8 +96,12 @@ class RunResumeStore(
             }
             tmp.writeText(text, Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
+                // 2026-12-07 review: renameTo failing leaves the PREVIOUS
+                // good snapshot untouched in `file` — deleting it (the old
+                // clear() call) destroyed a perfectly resumable run for a
+                // transient rename hiccup. Clean the stage file only; the
+                // snapshot survives and the next save retries.
                 tmp.delete()
-                clear()
             }
         }.onFailure {
             // 2026-12-06 review: a TRANSIENT save failure (disk full, IO
@@ -109,10 +113,15 @@ class RunResumeStore(
 
     /** Returns the persisted run, or null when absent/corrupted. */
     fun load(): ResumableRun? {
-        val decoded = runCatching {
+        // 2026-12-07 review: IO and decode are separated — a TRANSIENT read
+        // failure (EIO, concurrent rename) returns null but KEEPS the
+        // snapshot for the next attempt; only a real decode failure
+        // (corrupt JSON) self-heals by deleting the file.
+        val text = runCatching {
             if (!file.exists()) return null
-            json.decodeFromString<ResumableRun>(file.readText(Charsets.UTF_8))
-        }.getOrNull()
+            file.readText(Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        val decoded = runCatching { json.decodeFromString<ResumableRun>(text) }.getOrNull()
         if (decoded == null) runCatching { file.delete() }
         return decoded
     }

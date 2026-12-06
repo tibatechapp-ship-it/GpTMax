@@ -404,6 +404,38 @@ class Phase6DataDurabilityTests {
         this.result = result
     }
 
+    // ------------------------------------------------ 2026-12-07 review: cross-run journal scoping
+
+    @Test
+    fun `clear wipes the journal so a fresh run cannot see stale entries`() {
+        val dir = newDir()
+        val journal = WriteJournal(dir)
+        journal.record("App.kt", WriteJournal.Kind.WRITE, "before", newContent = "after", stepIndex = 3)
+        assertNotNull(journal.lastForStep("App.kt", 3))
+        assertEquals(1, journal.size)
+
+        journal.clear()
+
+        assertNull(journal.lastForStep("App.kt", 3))
+        assertEquals(0, journal.size)
+        // On-disk files are gone too — a new instance must not rebuild them.
+        val rebooted = WriteJournal(dir)
+        assertEquals(0, rebooted.size)
+    }
+
+    @Test
+    fun `missing side files surface as corrupt entries instead of hollow rollbacks`() {
+        val dir = newDir()
+        val journal = WriteJournal(dir)
+        journal.record("App.kt", WriteJournal.Kind.WRITE, "before", newContent = "after", stepIndex = 1)
+        assertNotNull(journal.lastForStep("App.kt", 1))
+        // Simulate an externally-deleted side file while the meta still
+        // asserts the content existed: the entry must be refused, not
+        // returned with previousContent = null (rollback would restore nothing).
+        dir.listFiles { f -> f.name.endsWith(".before") }!!.forEach { it.delete() }
+        assertNull(journal.lastForStep("App.kt", 1))
+    }
+
     private fun newDir(): File = Files.createTempDirectory("gptmax-p6").toFile()
 
     private companion object {

@@ -148,7 +148,13 @@ object CommandSandbox {
                 output = (read?.text ?: "").take(maxOutputChars),
                 exitCode = if (finished) process.exitValue() else null,
                 timedOut = !finished,
-                truncated = read?.reachedCap == true,
+                // 2026-12-07 review: when the drain thread is still blocked
+                // after the 2 s join, read == null used to report output=""
+                // AND truncated=false — the model saw "no output" for a
+                // command that produced some. Unread output is reported as
+                // truncated (fail-toward-honest, never toward-less-info).
+                truncated = (read != null && read.reachedCap) ||
+                    (read == null && drainError.get() == null),
                 drainError = drainError.get()?.let { it.message ?: it.toString() },
             )
         } finally {

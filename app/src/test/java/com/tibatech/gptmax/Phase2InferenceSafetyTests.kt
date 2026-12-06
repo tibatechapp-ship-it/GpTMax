@@ -40,6 +40,12 @@ class Phase2InferenceSafetyTests {
     }
 
     @Test
+    fun `sanitize strips DEL and C1 control characters`() {
+        val dirty = "a\u007Fb\u0085c\u009Fd"
+        assertEquals("a b c d", InferenceSafety.sanitize(dirty))
+    }
+
+    @Test
     fun `sanitize keeps newlines tabs and normal text`() {
         val text = "hello world\nsecond line\tindented"
         assertEquals(text, InferenceSafety.sanitize(text))

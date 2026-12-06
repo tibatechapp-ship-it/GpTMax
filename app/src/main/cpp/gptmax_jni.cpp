@@ -35,14 +35,32 @@ struct Engine {
     const llama_vocab* vocab = nullptr;
     int32_t n_ctx = 4096;
     int32_t n_threads = 4;
-    bool loaded = false;
+    // 2026-12-07 review: `loaded` is read by nativeIsLoaded WITHOUT the
+    // engine mutex (locking it there would block the UI behind a running
+    // generation) — so it must be atomic.
+    std::atomic<bool> loaded{false};
     std::string lastError;
 };
 
 Engine g_engine;
 std::mutex g_engineMutex;   // one generation at a time — phone hardware
+// 2026-12-07 review: lastError is written under g_engineMutex but read by
+// nativeLastError unlocked — a torn std::string read is UB. A DEDICATED
+// short-held mutex keeps readers correct WITHOUT blocking behind a long
+// generation (taking g_engineMutex here would ANR the caller).
+std::mutex g_errorMutex;
 std::atomic<bool> g_cancelled{false};
 JavaVM* g_vm = nullptr;
+
+void setLastError(const std::string& s) {
+    std::lock_guard<std::mutex> lock(g_errorMutex);
+    g_engine.lastError = s;
+}
+
+std::string copyLastError() {
+    std::lock_guard<std::mutex> lock(g_errorMutex);
+    return g_engine.lastError;
+}
 
 jint JNI_OnLoad(JavaVM* vm, void* /*reserved*/) {
     g_vm = vm;
@@ -106,8 +124,15 @@ void emitTokens(JNIEnv* env, jobject listener, jmethodID onToken,
 std::string jniToStd(JNIEnv* env, jstring s) {
     if (s == nullptr) return {};
     const char* raw = env->GetStringUTFChars(s, nullptr);
-    std::string out(raw != nullptr ? raw : "");
-    if (raw != nullptr) env->ReleaseStringUTFChars(s, raw);
+    if (raw == nullptr) {
+        // 2026-12-07 review: GetStringUTFChars threw OutOfMemoryError —
+        // a PENDING exception plus any later allocating JNI call aborts
+        // the process on ART. Clear and return empty.
+        if (env->ExceptionCheck() == JNI_TRUE) env->ExceptionClear();
+        return {};
+    }
+    std::string out(raw);
+    env->ReleaseStringUTFChars(s, raw);
     return out;
 }
 
@@ -130,7 +155,7 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeInit(
 
     const std::string modelPath = jniToStd(env, jModelPath);
     if (modelPath.empty()) {
-        g_engine.lastError = "model path is empty";
+        setLastError("model path is empty");
         return JNI_FALSE;
     }
 
@@ -140,8 +165,9 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeInit(
 
     g_engine.model = llama_model_load_from_file(modelPath.c_str(), mparams);
     if (g_engine.model == nullptr) {
-        g_engine.lastError = "failed to load model: " + modelPath;
-        LOGE("%s", g_engine.lastError.c_str());
+        const std::string err = "failed to load model: " + modelPath;
+        setLastError(err);
+        LOGE("%s", err.c_str());
         return JNI_FALSE;
     }
 
@@ -157,14 +183,14 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeInit(
     if (g_engine.ctx == nullptr) {
         llama_model_free(g_engine.model);
         g_engine.model = nullptr;
-        g_engine.lastError = "failed to create llama_context";
+        setLastError("failed to create llama_context");
         return JNI_FALSE;
     }
 
     g_engine.vocab = llama_model_get_vocab(g_engine.model);
     g_engine.loaded = true;
     g_cancelled.store(false);
-    g_engine.lastError.clear();
+    setLastError("");
     LOGI("model loaded: %s (ctx=%d threads=%d gpuLayers=%d)",
          modelPath.c_str(), g_engine.n_ctx, g_engine.n_threads, nGpuLayers);
     return JNI_TRUE;
@@ -288,7 +314,11 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeIsLoaded(JNIEnv* /*env*/, jobj
 
 JNIEXPORT jstring JNICALL
 Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeLastError(JNIEnv* env, jobject /*thiz*/) {
-    return env->NewStringUTF(g_engine.lastError.c_str());
+    // 2026-12-07 review: read via copyLastError() — the field is written
+    // under g_engineMutex; the dedicated short-held error mutex makes the
+    // read race-free without blocking behind a generation.
+    const std::string err = copyLastError();
+    return env->NewStringUTF(err.c_str());
 }
 
 // ---------------------------------------------------------------------------

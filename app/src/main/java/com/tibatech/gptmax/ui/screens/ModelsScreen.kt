@@ -180,12 +180,23 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                                 Text("إلغاء التنزيل")
                             }
                         }
-                        is DownloadState.Error -> Text(
-                            "فشل التنزيل: ${state.message} " +
-                                "(الملف الجزئي محفوظ — الضغط على «تنزيل» يستأنف ولا يعيد من الصفر)",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                        is DownloadState.Error -> {
+                            Text(
+                                "فشل التنزيل: ${state.message} " +
+                                    "(الملف الجزئي محفوظ — الضغط على «تنزيل» يستأنف ولا يعيد من الصفر)",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            // 2026-12-07 review: the Error branch rendered NO
+                            // Download button while the message told the user
+                            // to press one — and nothing reset the state, so
+                            // the model was stuck in Error until process death.
+                            if (!isInstalled) {
+                                Button(onClick = { viewModel.download(entry) }) {
+                                    Text("استئناف التنزيل")
+                                }
+                            }
+                        }
                         else -> {
                             if (!isInstalled) {
                                 Button(onClick = { viewModel.download(entry) }) {

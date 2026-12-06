@@ -33,6 +33,10 @@ jobs:
           rm -rf "$DEST"
           mkdir -p "$DEST"
           curl -fsSL "https://github.com/ggml-org/llama.cpp/archive/${LLAMA_PIN}.tar.gz" -o /tmp/llama-pin.tar.gz
+          # 2026-12-07 supply-chain review: the pin is a commit SHA, but the TARBALL
+          # itself had no integrity check — a force-pushed upstream or a TLS-layer
+          # compromise would silently change what gets compiled into every APK.
+          echo "7fdf56c296e71e322b09c77b79f7d6a74ad7ada96ed3785a0f35377b8204916b  /tmp/llama-pin.tar.gz" | sha256sum -c -
           tar -xzf /tmp/llama-pin.tar.gz -C "$DEST" --strip-components=1
           test -f "$DEST/CMakeLists.txt"
           test -f "$DEST/include/llama.h"
@@ -46,7 +50,9 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        # 2026-12-07 supply-chain review: SHA-pinned like every other action
+        # (mutable-tag retargeting risk).
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools"
 
@@ -121,6 +127,10 @@ jobs:
           rm -rf "$DEST"
           mkdir -p "$DEST"
           curl -fsSL "https://github.com/ggml-org/llama.cpp/archive/${LLAMA_PIN}.tar.gz" -o /tmp/llama-pin.tar.gz
+          # 2026-12-07 supply-chain review: the pin is a commit SHA, but the TARBALL
+          # itself had no integrity check — a force-pushed upstream or a TLS-layer
+          # compromise would silently change what gets compiled into every APK.
+          echo "7fdf56c296e71e322b09c77b79f7d6a74ad7ada96ed3785a0f35377b8204916b  /tmp/llama-pin.tar.gz" | sha256sum -c -
           tar -xzf /tmp/llama-pin.tar.gz -C "$DEST" --strip-components=1
           test -f "$DEST/CMakeLists.txt"
           test -f "$DEST/include/llama.h"
@@ -134,7 +144,9 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        # 2026-12-07 supply-chain review: SHA-pinned like every other action
+        # (mutable-tag retargeting risk).
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools"
 
@@ -177,6 +189,10 @@ jobs:
           rm -rf "$DEST"
           mkdir -p "$DEST"
           curl -fsSL "https://github.com/ggml-org/llama.cpp/archive/${LLAMA_PIN}.tar.gz" -o /tmp/llama-pin.tar.gz
+          # 2026-12-07 supply-chain review: the pin is a commit SHA, but the TARBALL
+          # itself had no integrity check — a force-pushed upstream or a TLS-layer
+          # compromise would silently change what gets compiled into every APK.
+          echo "7fdf56c296e71e322b09c77b79f7d6a74ad7ada96ed3785a0f35377b8204916b  /tmp/llama-pin.tar.gz" | sha256sum -c -
           tar -xzf /tmp/llama-pin.tar.gz -C "$DEST" --strip-components=1
           test -f "$DEST/CMakeLists.txt"
           test -f "$DEST/include/llama.h"
@@ -190,7 +206,9 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        # 2026-12-07 supply-chain review: SHA-pinned like every other action
+        # (mutable-tag retargeting risk).
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: "platform-tools"
 

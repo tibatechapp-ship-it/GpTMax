@@ -221,4 +221,48 @@ class Phase9TerminalExpansionTests {
         assertEquals(0, r.exitCode)
         assertTrue(r.output.contains("TODO: wire the engine"))
     }
+    // -------------------------------- 2026-12-07 review: sed DSL hardening
+
+    @Test
+    fun `sed file primitives inside scripts are denied`() {
+        // toybox sed takes the filename VERBATIM after w/r/W (verified against
+        // sed.c) — the embedded absolute path was invisible to argv rules.
+        denied("sed -n w/data/user/0/com.tibatech.gptmax/files/x p README.md")
+        denied("sed r/data/data/secret.txt file.txt")
+        denied("sed s/a/bW/data/x/ file.txt")
+        denied("sed W/data/out.txt file.txt")
+        denied("sed e/whoami file.txt")
+        denied("sed s/a/b/e file.txt")          // s-flag e executes shell
+        denied("sed s/a/b/w/tmp/evil file.txt") // s-flag w writes a file
+        denied("sed -f script.sed file.txt")    // script FILES bypass argv validation
+        denied("sed -f/etc/secrets.txt")
+        denied("sed --file=/etc/x")
+        denied("sed --expression=s/a/bw/tmp/x/")
+    }
+
+    @Test
+    fun `safe sed scripts still pass`() {
+        allowed("sed -n '1,30p' README.md")
+        allowed("sed s/old/new/g file.txt")
+        allowed("sed '/TODO/d' notes.md")
+        allowed("sed 5d notes.md")
+        allowed("sed '$d' notes.md")
+        allowed("sed -n '/^def /,/^}/p' code.py")
+        allowed("sed -E 's/[0-9]+/N/g' data.txt")
+        allowed("sed 1,10s/a/b/ file.txt")
+    }
+
+    // ------------------------- 2026-12-07 review: attached short-flag values
+
+    @Test
+    fun `attached short-flag values cannot carry paths`() {
+        // toybox lib/args.c handles "-xblah" as -x with value blah — a token
+        // that does not START with '/' slipped past every prefix rule.
+        denied("grep -f/data/user/0/com.tibatech.gptmax/databases/appdatabase.db")
+        denied("grep -f/workspace/snapshot/patterns.txt")
+        denied("grep -e/data/secret.txt file.txt")
+        allowed("cut -d/ -f2 path/file.txt")   // delimiter idiom stays legal
+        allowed("paste -d/ a.txt b.txt")
+    }
+
 }

@@ -45,4 +45,16 @@ class SensitivePathsPolicyTest {
         assertFalse(SensitivePaths.isSensitive("src/App.kt"))
         assertFalse(SensitivePaths.isSensitive("ui/CredentialsScreen.kt"))
     }
+    // ------------------ 2026-12-07 review: read/write fragment asymmetry
+
+    @Test
+    fun `top-level credential-named files are read-blocked too`() {
+        assertTrue(SensitivePaths.isSensitive("secrets.md"))
+        assertTrue(SensitivePaths.isSensitive("credentials.md"))
+        assertTrue(SensitivePaths.isSensitive("my-credentials.txt"))
+        assertTrue(SensitivePaths.isSensitive("notes/private_key.md"))
+        // UI files stay readable — the fragment is glued to word characters.
+        assertFalse(SensitivePaths.isSensitive("ui/CredentialsScreen.kt"))
+    }
+
 }

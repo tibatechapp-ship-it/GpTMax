@@ -358,6 +358,22 @@ class ModelRepository(private val context: Context) {
                                 return "artifact changed upstream " +
                                     "(Content-Range total $declared ≠ ${entry.sizeBytes})"
                             }
+                            // 2026-12-07 review: the total alone is NOT proof
+                            // of a correct resume — a proxy answering
+                            // `bytes=0-…/size` (ignoring our offset) passed
+                            // the total check and appended the body onto OUR
+                            // offset, producing a frankenfile caught only by
+                            // the final SHA-256, hours later. The range START
+                            // must equal our resume offset.
+                            val rangeStart = cr
+                                ?.removePrefix("bytes=")
+                                ?.substringBefore('-')
+                                ?.trim()
+                                ?.toLongOrNull()
+                            if (rangeStart != null && rangeStart != offset) {
+                                runCatching { tmp.delete() }
+                                return "server resumed at $rangeStart ≠ our offset $offset — restarting clean"
+                            }
                             if (tmp.length() != offset) {
                                 runCatching { tmp.delete() }
                                 return "partial file changed on disk (${tmp.length()} ≠ $offset)"

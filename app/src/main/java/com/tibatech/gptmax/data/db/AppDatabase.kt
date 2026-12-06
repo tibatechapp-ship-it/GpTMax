@@ -52,7 +52,10 @@ data class AgentRunEntity(
 
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages WHERE sessionId = :session ORDER BY createdAt ASC")
+    // 2026-12-07 review: id tiebreaker — user+assistant pairs inserted
+    // back-to-back share the same millisecond, and the order must not
+    // depend on an implicit rowid coincidence.
+    @Query("SELECT * FROM messages WHERE sessionId = :session ORDER BY createdAt ASC, id ASC")
     fun observe(session: String): Flow<List<MessageEntity>>
 
     /**
@@ -61,7 +64,7 @@ interface MessageDao {
      * new request — this reads the DB for the CURRENT session id instead of
      * a UI flow that may still hold the old session's list.
      */
-    @Query("SELECT * FROM messages WHERE sessionId = :session ORDER BY createdAt DESC LIMIT :limit")
+    @Query("SELECT * FROM messages WHERE sessionId = :session ORDER BY createdAt DESC, id DESC LIMIT :limit")
     suspend fun history(session: String, limit: Int): List<MessageEntity>
 
     @Insert

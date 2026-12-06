@@ -139,7 +139,11 @@ class AgentCore(
                 // 2026-12-06 review: the truncation flag must survive resume —
                 // a resumed TRUNCATED plan whose finish step survived inside
                 // maxSteps could otherwise be reported DONE despite the cut.
-                planTruncated = resume.steps.size >= maxSteps
+                // 2026-12-07 fix: the persisted snapshot stores at most
+                // maxSteps steps, so size can never EXCEED it — the old `>=`
+                // flagged every exactly-full (uncut) plan as truncated and
+                // made DONE unreachable on resume. Match the fresh path (`>`).
+                planTruncated = resume.steps.size > maxSteps
                 // Phase 6 (external review, data durability): verify the
                 // CURRENT on-disk state of every pending write against the
                 // DURABLE journal before anything re-runs. A process death
@@ -152,6 +156,14 @@ class AgentCore(
                 context.digest(touched)
             } else {
                 emit(AgentEvent.PhaseChanged(AgentPhase.PLANNING))
+                // 2026-12-07 review (cross-run scoping): a FRESH run must not
+                // inherit the previous run's journal entries — entries are
+                // keyed by (path, stepIndex) only, so a stale entry from run A
+                // could convince resume verification that run B's write
+                // "already landed" and silently skip it. Clearing here keeps
+                // the journal scoped to the CURRENT run; the resume path above
+                // never clears (it needs the entries it verifies against).
+                tools.journal.clear()
                 val planStart = now()
                 val plan = plan(task)
                 emit(AgentEvent.Metrics("planning", elapsed(planStart)))

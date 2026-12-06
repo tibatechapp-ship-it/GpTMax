@@ -29,6 +29,7 @@ import com.tibatech.gptmax.data.repo.WorkspaceRepository
 import com.tibatech.gptmax.data.settings.GpTMaxSettings
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -152,6 +153,14 @@ class ChatViewModel : ViewModel() {
                         _streamText.value += delta
                     }
                 }
+            }.onSuccess { result ->
+                // 2026-12-07 review: a TYPED failure arrives as a RESULT (not
+                // an exception) with zero deltas — the user then saw the
+                // generic empty-engine fallback instead of the actionable
+                // reason ("local engine not loaded — download a GGUF model").
+                if (InferenceSafety.isFailureText(result.text) && _streamText.value.isBlank()) {
+                    _streamText.value = result.text
+                }
             }.onFailure { e ->
                 // 2026-12-06 review: cancellation (Stop / screen close) is
                 // control flow — swallowing it logged "stream error", left
@@ -261,8 +270,13 @@ class AgentViewModel : ViewModel() {
                         // Phase 5 resumability policy: only DONE drops the
                         // snapshot; PARTIAL/BLOCKED/VERIFY_FAILED runs stay
                         // resumable for an exact-boundary retry.
-                        resumable.value =
-                            if (e.status == CompletionStatus.DONE) null else resumeStore.load()
+                        // 2026-12-07 review: load() reads up to 1M chars from
+                        // disk — off the MAIN thread (matches the init path).
+                        resumable.value = if (e.status == CompletionStatus.DONE) {
+                            null
+                        } else {
+                            withContext(Dispatchers.IO) { resumeStore.load() }
+                        }
                         if (runRowId != 0L) {
                             transcripts.finishRun(
                                 runRowId, e.status.toPhase().name, e.summary,
@@ -273,7 +287,8 @@ class AgentViewModel : ViewModel() {
                     is AgentEvent.Failed -> {
                         appendLog("فشل: ${e.error}")
                         // Phase 3: a cancelled/failed run stays resumable.
-                        resumable.value = resumeStore.load()
+                        // 2026-12-07 review: disk read off the MAIN thread.
+                        resumable.value = withContext(Dispatchers.IO) { resumeStore.load() }
                         if (runRowId != 0L) {
                             transcripts.finishRun(
                                 runRowId, AgentPhase.FAILED.name, e.error,
@@ -450,7 +465,9 @@ class ModelsViewModel : ViewModel() {
     // 2026-12-06 review: in-flight download jobs are kept per model id so
     // a second tap cannot spawn a competing flow over the same .part file,
     // and the UI can CANCEL a multi-GB transfer.
-    private val downloadJobs = mutableMapOf<String, Job>()
+    // 2026-12-07 review: ConcurrentHashMap — invokeOnCompletion fires on
+    // whatever thread completes the coroutine, not only Main.
+    private val downloadJobs = ConcurrentHashMap<String, Job>()
 
     init {
         refresh()
@@ -469,6 +486,12 @@ class ModelsViewModel : ViewModel() {
     /** Cancels an in-flight download; the .part file is kept for resume. */
     fun cancelDownload(id: String) {
         downloadJobs.remove(id)?.cancel()
+        // 2026-12-07 review: cancelling the flow ends it WITHOUT a terminal
+        // emission — the stale Retrying/Progress entry made the card a dead
+        // "resuming…" forever and download() refused to restart. Clearing
+        // the entry lets the UI offer Download again (the .part file stays
+        // on disk, so the next tap RESUMES, not restarts).
+        downloads.value = downloads.value - id
     }
 
     fun download(entry: ModelCatalogEntry) {
@@ -563,7 +586,10 @@ class ModelsViewModel : ViewModel() {
             engineError.value = "لا يمكن الإلغاء: هناك توليد قيد التشغيل"
             return
         }
-        local.unload()
+        // 2026-12-07 review: nativeFree takes the native engine mutex — it
+        // must not run on the MAIN dispatcher (ANR behind a generation).
+        // local.unload() is now suspend + Default.
+        viewModelScope.launch { local.unload() }
         engineLoaded.value = false
         loadedModel.value = ""
     }
@@ -639,7 +665,16 @@ class EditorViewModel : ViewModel() {
 
     fun open(path: String) {
         viewModelScope.launch {
-            val text = withContext(Dispatchers.IO) { workspace.read(path) } ?: ""
+            // 2026-12-07 review: a FAILED read used to open the editor as an
+            // empty, clean file — the next save then wrote "" over the real
+            // file and the read-back verify CONFIRMED the destruction. A
+            // failed read now refuses to open and surfaces the error.
+            val result = withContext(Dispatchers.IO) { runCatching { workspace.read(path) } }
+            val text = result.getOrNull()
+            if (text == null) {
+                _saveError.value = "تعذّر قراءة الملف — رُفض فتحه فارغًا حمايةً من فقد المحتوى"
+                return@launch
+            }
             _content.value = text
             _openFile.value = path
             _dirty.value = false

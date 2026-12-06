@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,7 +44,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
 
     var name by rememberSaveable { mutableStateOf("") }
     var baseUrl by rememberSaveable { mutableStateOf("") }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    // 2026-12-07 review: the API key must NOT ride rememberSaveable —
+    // saved-instance-state Bundles persist with the task record (process
+    // death / task snapshots). A plain remember keeps the typed key in
+    // memory only; the sealed settings snapshot re-seeds it after rotation.
+    var apiKey by remember { mutableStateOf("") }
     var model by rememberSaveable { mutableStateOf("") }
     var nCtx by rememberSaveable { mutableStateOf("4096") }
     var nThreads by rememberSaveable { mutableStateOf("4") }

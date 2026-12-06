@@ -22,6 +22,16 @@ class ApprovalGate(private val autoApprove: suspend () -> Boolean) {
     private val _pending = MutableStateFlow<ApprovalRequest?>(null)
     val pending: StateFlow<ApprovalRequest?> = _pending.asStateFlow()
 
+    /**
+     * 2026-12-07 review: [request] runs on the agent coroutine while
+     * [respond]/[cancelPending] run on the Android MAIN thread — the field
+     * needs @Volatile + a lock, otherwise the UI thread can observe a stale
+     * null and the approval card never resolves (agent wedged on the gate).
+     * The lock also makes respond/cancel single-flight against each other.
+     */
+    private val gateLock = Any()
+
+    @Volatile
     private var continuation: kotlin.coroutines.Continuation<Boolean>? = null
 
     /**
@@ -41,10 +51,15 @@ class ApprovalGate(private val autoApprove: suspend () -> Boolean) {
         val auto = runCatching { autoApprove() }.getOrDefault(false)
         if (auto && CapabilityClassifier.autoApproveMayCover(step.tool)) return true
         return suspendCancellableCoroutine { cont ->
-            continuation = cont
-            _pending.value = ApprovalRequest(step, diffPreview)
+            synchronized(gateLock) {
+                // Defensive single-flight: an unresolved continuation can
+                // never be silently overwritten (it would leak the waiter).
+                continuation?.resumeWith(Result.success(false))
+                continuation = cont
+                _pending.value = ApprovalRequest(step, diffPreview)
+            }
             cont.invokeOnCancellation {
-                continuation = null
+                synchronized(gateLock) { if (continuation === cont) continuation = null }
                 _pending.value = null
             }
         }
@@ -52,8 +67,11 @@ class ApprovalGate(private val autoApprove: suspend () -> Boolean) {
 
     /** Called by the UI (Approve / Reject buttons on the approval card). */
     fun respond(approved: Boolean) {
-        val cont = continuation
-        continuation = null
+        val cont = synchronized(gateLock) {
+            val c = continuation
+            continuation = null
+            c
+        }
         _pending.value = null
         cont?.resumeWith(Result.success(approved))
     }
@@ -66,8 +84,11 @@ class ApprovalGate(private val autoApprove: suspend () -> Boolean) {
      * executing the step. Idempotent — a no-op when nothing is pending.
      */
     fun cancelPending() {
-        val cont = continuation
-        continuation = null
+        val cont = synchronized(gateLock) {
+            val c = continuation
+            continuation = null
+            c
+        }
         _pending.value = null
         cont?.resumeWith(Result.success(false))
     }
