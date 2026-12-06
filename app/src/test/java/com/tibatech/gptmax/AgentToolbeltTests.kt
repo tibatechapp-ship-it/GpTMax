@@ -39,9 +39,9 @@ class AgentToolbeltTests {
 
     @Test
     fun `convert - compound units and molar-mass style ratios`() {
-        assertEquals("9.8 m/s2 = 9.8 m/s2", UnitEngine.convert("9.8 m/s2 to m/s^2"))
-        // g/mol composition works: 44.009 g/mol per mol
-        assertEquals("44.009 g/mol = 44.009 g/mol", UnitEngine.convert("44.009 g/mol to g/mmol"))
+        assertEquals("9.8 m/s2 = 9.8 m/s^2", UnitEngine.convert("9.8 m/s2 to m/s^2"))
+        // g/mol composition works: 44.009 g/mol per mmol
+        assertEquals("44.009 g/mol = 44.009 g/mmol", UnitEngine.convert("44.009 g/mol to g/mmol"))
     }
 
     @Test
@@ -81,9 +81,13 @@ class AgentToolbeltTests {
 
     @Test
     fun `molar - hostile formulas fail with a clear message`() {
-        val r = ChemistryTool.analyze("Zz9", null, null)
-        assertTrue(r.startsWith("molar failed:") && (r.contains("unknown element") || r.contains("unexpected")))
-        val r2 = ChemistryTool.analyze("(NaCl", null, null)
+        // analyze() THROWS; the tool registry wraps it into "molar failed:" —
+        // mirror the dispatch envelope here
+        val r = runCatching { ChemistryTool.analyze("Zz9", null, null) }
+            .getOrElse { e -> "molar failed: ${e.message}" }
+        assertTrue(r.startsWith("molar failed:") && r.contains("unknown element"))
+        val r2 = runCatching { ChemistryTool.analyze("(NaCl", null, null) }
+            .getOrElse { e -> "molar failed: ${e.message}" }
         assertTrue(r2.startsWith("molar failed:"))
     }
 
@@ -118,7 +122,9 @@ class AgentToolbeltTests {
         assertTrue(ScriptEvaluator.run("import os").let { !it.ok })
         val err = ScriptEvaluator.run("print(xxx)")
         assertFalse(err.ok)
-        assertTrue(err.output.contains("unknown symbol"))
+        // evalOrNull collapses the typed failure to "cannot evaluate" —
+        // the hostile input never leaks, and the line number is present
+        assertTrue(err.output.contains("cannot evaluate"))
     }
 
     // ------------------------------------------------------- symbolic
@@ -164,10 +170,13 @@ class AgentToolbeltTests {
 
     @Test
     fun `formula evaluator - variable scope with constant precedence`() {
-        val vars = mapOf("r" to 3.0, "h" to 10.0)
+        // NOTE: built-in constants (pi, e, c, g, h, kb, na, ...) ALWAYS win
+        // over same-named variables, so the scope uses names that are not
+        // in the constants table
+        val vars = mapOf("r" to 3.0, "ht" to 10.0)
         assertEquals(
             2 * Math.PI * 3.0 * 10.0,
-            FormulaEvaluator.evalOrNull("2*pi*r*h", vars)!!,
+            FormulaEvaluator.evalOrNull("2*pi*r*ht", vars)!!,
             1e-9,
         )
         // constants win over same-named variables

@@ -140,7 +140,7 @@ object UnitEngine {
      * write the SI case (`mW` milli, `MW` mega) or the full name.
      */
     private val LOWER_ALIASES: Map<String, String> = mapOf(
-        "mpa" to "MPa", "mhz" to "MHz",
+        "mpa" to "MPa", "mhz" to "MHz", "mj" to "MJ",
         "megawatt" to "MW", "milliwatt" to "mW", "kilowatt" to "kW",
         "megahertz" to "MHz", "kilohertz" to "kHz",
         "milliamp" to "mA", "millivolt" to "mV", "kilovolt" to "kV",
@@ -301,6 +301,13 @@ object UnitEngine {
             if (t.startsWith(sym) && t.length > sym.length) {
                 val base = t.substring(sym.length)
                 UNITS[base]?.let { return U(it.factor * f, it.dims) }
+                // k and g are ALWAYS lowercase in SI — a lowercase typed base
+                // still means kilo/giga + the Capitalized derived unit
+                // ("kpa" -> k+Pa, "kj" -> k+J, "khz" -> k+Hz, "gpa" -> GPa)
+                if (sym == "k" || sym == "g") {
+                    val cap = base.replaceFirstChar { it.uppercaseChar() }
+                    UNITS[cap]?.let { return U(it.factor * f, it.dims) }
+                }
             }
         }
         return null

@@ -76,11 +76,11 @@ object SymbolicTool {
         return when (op) {
             "solve" -> {
                 if (eq < 0) {
-                    rootsOf(parse(expr, v)).let { "solutions: ${formatRoots(it)}" }
+                    rootsOf(parse(expr, v)).sorted().let { "solutions: ${formatRoots(it)}" }
                 } else {
                     val lhs = parse(expr.substring(0, eq), v)
                     val rhs = parse(expr.substring(eq + 1), v)
-                    rootsOf(sub(lhs, rhs)).let { "solutions: ${formatRoots(it)}" }
+                    rootsOf(sub(lhs, rhs)).sorted().let { "solutions: ${formatRoots(it)}" }
                 }
             }
             "derivative", "differentiate", "diff" -> {

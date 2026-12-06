@@ -1,5 +1,7 @@
 package com.tibatech.gptmax.core.science
 
+import java.util.Locale
+
 /**
  * Safe script executor — the agent's `compute` tool (2026-12-07 tool
  * upgrade: "منفّذ كود آمن" — the model must CALL a deterministic engine
@@ -74,10 +76,14 @@ object ScriptEvaluator {
                             throw ScriptException("comparison operators are not part of the script grammar")
                         }
                         val v = evalLine(expr, vars, n)
-                        if (vars.size >= MAX_VARS && name !in vars) {
+                        // Store under the LOWERCASE name: FormulaEvaluator
+                        // lowercases identifiers when tokenizing, so 'T' and
+                        // 't' must address the same variable.
+                        val key = name.lowercase(Locale.US)
+                        if (vars.size >= MAX_VARS && key !in vars) {
                             throw ScriptException("too many variables (max $MAX_VARS)")
                         }
-                        vars[name] = v
+                        vars[key] = v
                         null // assignments produce no output
                     }
                 }
