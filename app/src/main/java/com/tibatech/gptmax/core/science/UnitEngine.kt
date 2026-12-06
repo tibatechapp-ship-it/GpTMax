@@ -253,7 +253,7 @@ object UnitEngine {
     // ------------------------------------------------------------ unit parse
 
     /** Parses one unit token (possibly compound `km/h`, `m^2`) to (factor, dims). */
-    internal fun parseUnit(raw: String): U {
+    private fun parseUnit(raw: String): U {
         val token = raw.trim()
         if (token.isEmpty()) throw ConversionException("empty unit")
         parseSingleChain(token)?.let { return it }
