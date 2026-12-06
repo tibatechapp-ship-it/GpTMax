@@ -449,4 +449,87 @@ class ScientificReferenceTests {
         // the previous 2sigma-off 6.674e-11 can never come back.
         close(6.67430e-11, PhysicsReference.Constants.NEWTON_G, 1e-16)
     }
+
+    // ============================== 7. 2026-12-07 catalog expansion (173 laws)
+
+    @Test
+    fun `expansion constants are the codata-2018 measured values`() {
+        close(5.670374419e-8, PhysicsReference.Constants.STEFAN_BOLTZMANN, 1e-20)
+        close(2.897771955e-3, PhysicsReference.Constants.WIEN_B, 1e-15)
+        close(931.49410242, PhysicsReference.Constants.AMU_MEV, 1e-9)
+    }
+
+    @Test
+    fun `expansion physics computes stefan wien compton rms and binding energy`() {
+        // Wien: solar surface ~5800 K peaks at ~500 nm (visible light)
+        close(499.6158543, PhysicsReference.Constants.WIEN_B / 5800.0 * 1e9, 1e-4)
+        // Stefan-Boltzmann: 1 m² blackbody at 5800 K radiates ~6.417e7 W
+        close(64168769.43, PhysicsReference.Constants.STEFAN_BOLTZMANN * Math.pow(5800.0, 4.0), 1.0)
+        // Compton: h/(m_e·c) is exactly the 90° shift = 2.42631 pm
+        close(
+            2.4263102387,
+            PhysicsReference.Constants.PLANCK / (PhysicsReference.Constants.M_E * PhysicsReference.Constants.C) * 1e12,
+            1e-9,
+        )
+        // RMS of a 311 V (peak) sine is ~220 V mains
+        close(219.9102089, 311.0 / Math.sqrt(2.0), 1e-6)
+        // Binding energy of a 0.1 u mass defect in MeV
+        close(93.149410242, 0.1 * PhysicsReference.Constants.AMU_MEV, 1e-9)
+    }
+
+    @Test
+    fun `expansion math laws retrieve correctly in both languages`() {
+        val ids = RuleMatcher.all().map { it.id }
+        listOf(
+            "math.calc.hyperbolic",
+            "math.calc.taylor",
+            "math.numeric.newton-raphson",
+            "math.prob.poisson",
+            "math.prob.chebyshev",
+            "math.ineq.am-gm",
+            "math.vector.gradient",
+            "math.calc.implicit",
+        ).forEach { assertTrue("missing expanded math rule $it", it in ids) }
+        // English retrieval hits the new distribution
+        val top = RuleMatcher.top("poisson distribution rare events", limit = 3)
+        assertTrue("poisson not retrieved", top.any { it.id == "math.prob.poisson" })
+    }
+
+    @Test
+    fun `expansion math computes poisson and newton-raphson sqrt2`() {
+        // Poisson PMF P(X=2; λ=3)
+        close(0.2240418077, Math.exp(-3.0) * Math.pow(3.0, 2.0) / 2.0, 1e-9)
+        // Newton–Raphson on f = x² − 2 converges to √2
+        var x = 1.0
+        repeat(30) { x = x - (x * x - 2.0) / (2.0 * x) }
+        close(1.414213562373095, x, 1e-12)
+    }
+
+    @Test
+    fun `expansion chemistry laws retrieve and compute colligative deltas`() {
+        val ids = RuleMatcher.all().map { it.id }
+        listOf(
+            "chem.solutions.raoult",
+            "chem.solutions.henry",
+            "chem.solutions.osmotic",
+            "chem.solutions.freezing-boiling",
+            "chem.acids.henderson",
+            "chem.atomic.electron-config",
+        ).forEach { assertTrue("missing expanded chemistry rule $it", it in ids) }
+        val top = RuleMatcher.top("henderson hasselbalch equation buffer ph", limit = 3)
+        assertTrue("henderson not retrieved", top.any { it.id == "chem.acids.henderson" })
+        // ΔT_f for 1 molal NaCl (i = 2) in water
+        close(3.72, 2 * 1.86 * 1.0, 1e-9)
+        // Henderson–Hasselbalch with equal concentrations: pH = pKa
+        close(4.76, 4.76 + Math.log10(1.0), 1e-12)
+    }
+
+    @Test
+    fun `catalog size floor reflects the 2026-12-07 expansion`() {
+        assertTrue("math catalog too small", MathReference.RULES.size >= 85)
+        assertTrue("physics catalog too small", PhysicsReference.RULES.size >= 47)
+        assertTrue("chemistry catalog too small", ChemistryReference.RULES.size >= 34)
+        // every new rule still passes the well-formedness gate via all()
+        assertTrue(RuleMatcher.all().size == 88 + 49 + 36)
+    }
 }

@@ -33,6 +33,10 @@ object PhysicsReference {
         const val WATER_HEAT = 4186.0          // السعة الحرارية النوعية للماء (J/kg·K)
         const val LATENT_VAPOR = 2_260_000.0   // حرارة تبخر الماء (J/kg)
         const val LATENT_FUSION = 334_000.0    // حرارة انصهار الجليد (J/kg)
+        // 2026-12-07 expansion — CODATA-2018 measured values:
+        const val STEFAN_BOLTZMANN = 5.670374419e-8 // σ (W/m²·K⁴)
+        const val WIEN_B = 2.897771955e-3      // ثابت وين b (m·K)
+        const val AMU_MEV = 931.49410242       // طاقة 1 وحدة كتل ذرية (MeV)
     }
 
     val RULES: List<ScienceRule> = listOf(
@@ -474,6 +478,76 @@ object PhysicsReference {
             variables = "n = 1 هو المستوى الأرضي (-13.6 eV)؛ n→∞: 0 eV (التأين).",
             conditions = "دقيق للهيدروجين فقط؛ ذرات أخرى تحتاج تصحيحًا للشحنة النووية.",
             triggers = listOf("بور", "مستويات الطاقة", "هيدروجين طاقة", "bohr", "energy levels", "التأين"),
+        ),
+        ScienceRule(
+            id = "phys.thermal.stefan-boltzmann",
+            domain = ScienceDomain.PHYSICS, topic = "الحرارة والإشعاع",
+            title = "الإشعاع الحراري (قانون ستيفان-بولتزمان)",
+            formula = "P = e σ A T⁴؛ σ = 5.670374419×10⁻⁸ W/m²·K⁴ (CODATA-2018)",
+            statement = "القدرة الكلية المشعة من جسم أسود (أو رمادي بمعامل الانبعاث e) بالاتجاهات كلها.",
+            variables = "P القدرة (W)، e معامل الانبعاث (0→1؛ الجسم الأسود e = 1)، A المساحة (m²)، T الحرارة المطلقة (K).",
+            conditions = "T بالكلفن حصرًا — درجة مئوية تكسر القانون (T⁴)؛ صالح للإشعاع الكلي عبر كل الأطوال الموجية؛ الوجهان: إذا كانت محاطة ببيئة T₀ فالصافي P = e σ A (T⁴ − T₀⁴).",
+            triggers = listOf("ستيفان", "بولتزمان", "اشعاع حراري", "جسم اسود", "stefan", "boltzmann", "blackbody", "black body"),
+        ),
+        ScienceRule(
+            id = "phys.thermal.wien",
+            domain = ScienceDomain.PHYSICS, topic = "الحرارة والإشعاع",
+            title = "قانون وين للإزاحة",
+            formula = "λ_max = b ÷ T؛ b = 2.897771955×10⁻³ m·K (CODATA-2018)",
+            statement = "الطول الموجي عند ذروة الطاقة المنبعقة من جسم أسود يتناسب عكسيًا مع حرارته المطلقة.",
+            variables = "λ_max الطول الموجي عند الذروة (m)، T الحرارة المطلقة (K).",
+            conditions = "يعطي الذروة في منحنى الطاقة لكل وحدة طول موجي (وليس عدد الفوتونات)؛ الشمس T ≈ 5800 K ⇒ λ_max ≈ 500 nm (ضوء مرئي).",
+            triggers = listOf("وين", "اذاحة", "ذروة الاشعاع", "wien", "wavelength peak", "اذاحة وين"),
+        ),
+        ScienceRule(
+            id = "phys.ac.transformer",
+            domain = ScienceDomain.PHYSICS, topic = "الدارات الكهربائية",
+            title = "المحول الكهربائي",
+            formula = "V_s ÷ V_p = N_s ÷ N_p؛ I_s ÷ I_p = N_p ÷ N_s (بكفاءة 100%)",
+            statement = "تحويل الجهد التيار المتردد بنسبة اللفات بين الابتدائي والثانوي.",
+            variables = "V_p, V_s الجهود، N_p, N_s عدد اللفات، I_p, I_s التيارات.",
+            conditions = "يعمل مع التيار المتردد فقط (تحريض مغناطيسي متغير)؛ القدرة المحفوظة: V_p I_p = V_s I_s عند الكفاءة الكاملة؛ رفع الجهد يخفض التيار بنفس النسبة.",
+            triggers = listOf("محول", "نسبة اللفات", "رفع الجهد", "transformer", "voltage step", "لفات"),
+        ),
+        ScienceRule(
+            id = "phys.ac.rms",
+            domain = ScienceDomain.PHYSICS, topic = "الدارات الكهربائية",
+            title = "القيم الفعالة للتيار المتردد (RMS)",
+            formula = "V_rms = V₀ ÷ √2 ≈ 0.707 V₀؛ I_rms = I₀ ÷ √2؛ P_avg = V_rms × I_rms × cos φ",
+            statement = "القيمة الفعالة تعادل التيار المستمر الذي يولد نفس الحرارة في مقاومة.",
+            variables = "V₀, I₀ القيم العظمى (ذروة)، φ فرق الطور بين الجهد والتيار.",
+            conditions = "موجة جيبية فقط (√2)؛ cos φ معامل القدرة — له المقاومة 1 وللمحاثة والمكثف أقل؛ قراءة أجهزة القياس AC هي RMS افتراضيًا.",
+            triggers = listOf("rms", "قيمة فعالة", "تيار متردد", "معامل القدرة", "power factor", "ac voltage", "جهد فعالي"),
+        ),
+        ScienceRule(
+            id = "phys.modern.mass-defect",
+            domain = ScienceDomain.PHYSICS, topic = "الفيزياء الحديثة",
+            title = "النقص الكتلي وطاقة الربط النووية",
+            formula = "E_ربط = Δm c²؛ Δm = (Z m_p + N m_n − m_نواة)؛ 1 u ⇄ 931.49410242 MeV",
+            statement = "كتلة النواة أقل من مجموع مكوناتها — الفرق صار طاقة تربط النواة.",
+            variables = "Δm النقص الكتلي (kg أو u)، c سرعة الضوء، Z عدد البروتونات، N عدد النيوترونات.",
+            conditions = "طاقة الربط لكل نيوكليون أقصاها عند الحديد-56؛ الانشطار والاندماج يتحركان نحو الحديد لتحرير الطاقة؛ حوّل الوحدات قبل الجمع: 1 u = 931.494 MeV.",
+            triggers = listOf("نقص كتلي", "طاقة ربط", "انشطار", "اندماج", "mass defect", "binding energy", "fission fusion"),
+        ),
+        ScienceRule(
+            id = "phys.modern.compton",
+            domain = ScienceDomain.PHYSICS, topic = "الفيزياء الحديثة",
+            title = "تأثير كومبتون",
+            formula = "Δλ = λ′ − λ = (h ÷ m_e c) × (1 − cos θ)؛ h/(m_e c) = 2.4263102387×10⁻¹² m",
+            statement = "الفوتون المشتت عن إلكترون حر يفقد طاقة فيطول طوله الموجي بمقدار يعتمد على زاوية التشتت فقط.",
+            variables = "Δλ الإزاحة الموجية، θ زاوية التشتت، m_e كتلة الإلكترون، h ثابت بلانك.",
+            conditions = "الإزاحة لا تعتمد على الطول الموجي الأصلي ولا على نوع المادة؛ أكبر إزاحة عند θ = 180° (ضعف طول كومبتون 4.85 pm)؛ صفر عند θ = 0°.",
+            triggers = listOf("كومبتون", "تشتت الفوتون", "اذاحة موجية", "compton", "photon scattering"),
+        ),
+        ScienceRule(
+            id = "phys.magnetism.torque-loop",
+            domain = ScienceDomain.PHYSICS, topic = "المغناطيسية",
+            title = "العزم على حلقة تيار في مجال مغناطيسي",
+            formula = "τ = N B I A sin θ؛ العزم المغناطيسي: μ = N I A",
+            statement = "حلقة تحمل تيارًا داخل مجال مغناطيسي تتعرض لعزم يميل لمحاذاتها مع المجال.",
+            variables = "N عدد اللفات، B شدة المجال (T)، I التيار (A)، A مساحة الحلقة (m²)، θ الزاوية بين μ و B.",
+            conditions = "أقصى عزم عند θ = 90°؛ صفر عند θ = 0° أو 180°؛ اتجاه μ بقاعدة اليد اليمنى (اتجاه دوران التيار).",
+            triggers = listOf("عزم مغناطيسي", "حلقة تيار", "عزم محرك", "torque loop", "magnetic dipole", "محرك كهربائي"),
         ),
     )
 }

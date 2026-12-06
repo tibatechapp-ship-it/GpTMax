@@ -21,7 +21,7 @@ package com.tibatech.gptmax.core.science
  * GpTMax runs FULLY OFFLINE, so the "tool" must live in the app itself:
  * - [FormulaEvaluator] is the calculator (exact, sandboxed, no eval);
  * - [MathReference]/[PhysicsReference]/[ChemistryReference] are the rule
- *   catalog (152 laws with formulas, conditions, variables, pitfalls —
+ *   catalog (173 laws with formulas, conditions, variables, pitfalls —
  *   Arabic-first because the UI contract is Arabic);
  * - [RuleMatcher] retrieves the RIGHT rule for a query (rules-first: the
  *   model is not asked to memorize the formula, it is HANDED it);
