@@ -40,6 +40,16 @@ data class GpTMaxSettings(
  * upgrades an existing plaintext key in place (seal, then DELETE the
  * plaintext entry); until that runs, the flow falls back to the legacy
  * value so nothing breaks mid-migration.
+ *
+ * 2026-12-06 pre-delivery review fixes:
+ * - [updateProvider] no longer WIPES the key on a transient Keystore
+ *   failure (the old `.orEmpty()` wrote an empty envelope and the key was
+ *   silently lost) — the previous sealed envelope is kept instead;
+ * - [ProviderConfig.allowMissingKey] is PERSISTED now — the key-less Ollama
+ *   LAN preset was dead after every app restart because the flag reset to
+ *   false and [InferenceSafety] then refused the http:// endpoint;
+ * - temperature / maxTokens round-trip too (the keys existed but nothing
+ *   ever wrote them).
  */
 class SettingsStore(private val context: Context) {
 
@@ -50,6 +60,8 @@ class SettingsStore(private val context: Context) {
         val CLOUD_API_KEY = stringPreferencesKey("cloud_api_key")
         /** AES-256-GCM sealed key (SecretVault envelope). */
         val CLOUD_API_KEY_SEALED = stringPreferencesKey("cloud_api_key_sealed")
+        /** Key-less LAN provider flag (Ollama / LM Studio) — persisted so restarts keep it. */
+        val CLOUD_ALLOW_MISSING_KEY = booleanPreferencesKey("cloud_allow_missing_key")
         val CLOUD_MODEL = stringPreferencesKey("cloud_model")
         val CLOUD_TEMP = floatPreferencesKey("cloud_temperature")
         val CLOUD_MAX_TOKENS = intPreferencesKey("cloud_max_tokens")
@@ -65,6 +77,7 @@ class SettingsStore(private val context: Context) {
 
     val settingsFlow: Flow<GpTMaxSettings> = context.dataStore.data.map { p ->
         val apiKey = p[Keys.CLOUD_API_KEY_SEALED]
+            ?.takeIf { it.isNotBlank() }
             ?.let { SecretVault.openText(it) }
             ?: p[Keys.CLOUD_API_KEY].orEmpty() // legacy plaintext, pre-migration
         GpTMaxSettings(
@@ -75,6 +88,7 @@ class SettingsStore(private val context: Context) {
                 model = p[Keys.CLOUD_MODEL] ?: CloudBridge.PRESETS.first().model,
                 temperature = p[Keys.CLOUD_TEMP] ?: 0.2f,
                 maxTokens = p[Keys.CLOUD_MAX_TOKENS] ?: 8192,
+                allowMissingKey = p[Keys.CLOUD_ALLOW_MISSING_KEY] ?: false,
             ),
             cloudFirst = p[Keys.CLOUD_FIRST] ?: false,
             cloudFirstAct = p[Keys.CLOUD_FIRST_ACT] ?: false,
@@ -113,10 +127,23 @@ class SettingsStore(private val context: Context) {
         it[Keys.CLOUD_NAME] = config.name
         it[Keys.CLOUD_BASE_URL] = config.baseUrl
         // Never persist the key in plaintext: seal it, and drop any legacy
-        // entry the migration has not reached yet.
-        it[Keys.CLOUD_API_KEY_SEALED] = SecretVault.sealText(config.apiKey).orEmpty()
-        it.remove(Keys.CLOUD_API_KEY)
+        // entry the migration has not reached yet. 2026-12-06 review: a null
+        // seal (Keystore momentarily unusable) must NOT write an empty
+        // envelope — the previous sealed envelope is kept so a transient
+        // failure can never silently wipe a working key.
+        SecretVault.sealText(config.apiKey)?.let { sealed ->
+            it[Keys.CLOUD_API_KEY_SEALED] = sealed
+            it.remove(Keys.CLOUD_API_KEY)
+        }
         it[Keys.CLOUD_MODEL] = config.model
+        it[Keys.CLOUD_TEMP] = config.temperature
+        it[Keys.CLOUD_MAX_TOKENS] = config.maxTokens
+        // The key-less LAN preset must survive restarts: persist the flag
+        // and DERIVE it for a saved key-less http:// endpoint, so picking
+        // the Ollama preset and hitting Save keeps LAN access. CloudBridge
+        // still refuses http:// the moment a real key is attached.
+        it[Keys.CLOUD_ALLOW_MISSING_KEY] = config.allowMissingKey ||
+            (config.baseUrl.trim().lowercase().startsWith("http://") && config.apiKey.isBlank())
     }
 
     suspend fun setCloudFirst(value: Boolean) = context.dataStore.edit {
