@@ -51,6 +51,14 @@ data class MemoryFact(
     val hits: Int = 1,
     /** v2: last time this fact was written/hit (drives recency). */
     val lastUsed: Long = at,
+    /**
+     * v3 (2026-12-07, memory-poisoning research): WHERE the fact came from —
+     * "agent" (model/tool output) vs "user" (explicit pin/notes). Research
+     * (MemPoison 2026) shows agent-written memory is an attacker-controllable
+     * channel; the provenance tag lets future recall policies weight
+     * user-authored facts above agent-authored ones.
+     */
+    val provenance: String = "agent",
 )
 
 class ProjectMemory(private val dir: File) {
@@ -80,7 +88,13 @@ class ProjectMemory(private val dir: File) {
      *   memory failure must not fail a run.
      */
     fun remember(workspaceKey: String?, kind: String, text: String, priority: Double? = null) {
-        val clean = text.trim()
+        // 2026-12-07 memory-poisoning hardening: memory text is written from
+        // model/tool output — control characters and overflow are stripped
+        // at WRITE time (InferenceSafety.sanitize also caps at TEXT_MAX), so
+        // a poisoned fact can never smuggle control sequences into every
+        // future plan prompt.
+        val clean = com.tibatech.gptmax.core.guardrails.InferenceSafety
+            .sanitize(text, TEXT_MAX).trim()
         if (clean.isEmpty()) return
         runCatching {
             synchronized(lock) {

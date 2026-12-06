@@ -137,6 +137,7 @@ class LocalEngine(
                             temperature = temperature,
                             topP = 0.9f,
                             topK = 40,
+                            grammar = request.grammar,
                             listener = object : OnTokenListener {
                                 override fun onToken(piece: String) {
                                     onDelta(piece)

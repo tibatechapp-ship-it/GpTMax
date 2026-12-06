@@ -23,6 +23,11 @@ object LlamaBridge {
     /**
      * Blocking streaming generation. Returns the full completion text;
      * deltas are delivered through [listener] as they are produced.
+     *
+     * [grammar]: optional GBNF grammar (2026-12-07 research integration).
+     * When non-null/non-blank, generation is grammar-constrained — the
+     * sampler can only emit tokens that keep the output valid against the
+     * grammar (used for the plan JSON). Pass null for unconstrained output.
      */
     external fun nativeGenerate(
         prompt: String,
@@ -31,6 +36,7 @@ object LlamaBridge {
         topP: Float,
         topK: Int,
         listener: OnTokenListener?,
+        grammar: String?,
     ): String
 
     /** Cooperative stop: the running generation unwinds at the next token. */

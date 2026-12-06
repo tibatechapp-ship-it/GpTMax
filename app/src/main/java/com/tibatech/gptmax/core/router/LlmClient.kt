@@ -18,6 +18,14 @@ data class LlmRequest(
     val messages: List<ChatMessage>,
     val maxTokens: Int? = null,
     val temperature: Float? = null,
+    /**
+     * 2026-12-07 research integration: optional GBNF grammar for the LOCAL
+     * engine (grammar-constrained decoding — the sampler can only emit
+     * structurally valid output). The cloud bridge ignores it (OpenAI-
+     * compatible chat APIs have no equivalent; the plan JSON is repaired
+     * server-side by the plan-repair retry instead).
+     */
+    val grammar: String? = null,
 )
 
 data class LlmResult(

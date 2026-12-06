@@ -61,6 +61,20 @@ object ModelCatalog {
             role = "Light local coder",
             sha256 = "f530705d447660a4336c329981af164b471b60b974b1d808d57e8ec9fe23b239",
         ),
+        // 2026-12-07 research sweep: MiniCPM5-1B — the OpenBMB series' first,
+        // purpose-built for on-device local deployment; verified from the HF
+        // LFS metadata (size + sha256 oid) 2026-12-07. Fills the 1–2 GB tier
+        // between the Qwen 0.5B/1.5B toys and the 2B default.
+        ModelCatalogEntry(
+            id = "minicpm5-1b",
+            displayName = "MiniCPM5-1B (OpenBMB)",
+            repo = "openbmb/MiniCPM5-1B-GGUF",
+            fileName = "MiniCPM5-1B-Q4_K_M.gguf",
+            sizeBytes = 688_065_920L,
+            minRamGb = 2,
+            role = "Ultra-light tier — 1–2 GB RAM devices (Apache-2.0)",
+            sha256 = "81b64d05a23b17b34c475f42b3e72fbde62d4b92cc34541f7a8031d0752deafa",
+        ),
         ModelCatalogEntry(
             id = "minicpm5-2b",
             displayName = "MiniCPM5-2B (OpenBMB)",

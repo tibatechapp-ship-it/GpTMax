@@ -464,6 +464,10 @@ class AgentCore(
                 ),
                 maxTokens = 1024,
                 temperature = 0.1f,
+                // 2026-12-07 research integration: grammar-constrained plan
+                // JSON — the local sampler can only emit valid steps (the
+                // cloud bridge ignores the grammar and keeps plan-repair).
+                grammar = PromptTemplates.PLAN_GRAMMAR,
             ),
             TaskKind.PLAN,
         )
@@ -483,6 +487,7 @@ class AgentCore(
                     messages = listOf(PromptTemplates.planRepairSystem(raw.text)),
                     maxTokens = 1024,
                     temperature = 0.1f,
+                    grammar = PromptTemplates.PLAN_GRAMMAR,
                 ),
                 TaskKind.PLAN,
             )

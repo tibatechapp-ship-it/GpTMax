@@ -246,7 +246,7 @@ class Phase9TerminalExpansionTests {
         allowed("sed s/old/new/g file.txt")
         allowed("sed '/TODO/d' notes.md")
         allowed("sed 5d notes.md")
-        allowed("sed '$d' notes.md")
+        allowed("sed '\$d' notes.md")
         allowed("sed -n '/^def /,/^}/p' code.py")
         allowed("sed -E 's/[0-9]+/N/g' data.txt")
         allowed("sed 1,10s/a/b/ file.txt")

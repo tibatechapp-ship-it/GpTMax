@@ -220,6 +220,14 @@ class CloudBridge(
                 baseUrl = "https://api.deepseek.com/v1",
                 model = "deepseek-chat",
             ),
+            // 2026-12-07 research sweep: the European option — Mistral's
+            // La Plateforme is OpenAI-compatible; codestral is its coding
+            // model. Bring-your-own-key only, like every preset here.
+            ProviderConfig(
+                name = "Mistral (Europe)",
+                baseUrl = "https://api.mistral.ai/v1",
+                model = "codestral-latest",
+            ),
             ProviderConfig(
                 name = "OpenRouter",
                 baseUrl = "https://openrouter.ai/api/v1",

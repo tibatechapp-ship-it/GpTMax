@@ -205,7 +205,7 @@ JNIEXPORT jstring JNICALL
 Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeGenerate(
         JNIEnv* env, jobject /*thiz*/,
         jstring jPrompt, jint maxTokens, jfloat temperature, jfloat topP,
-        jint topK, jobject listener) {
+        jint topK, jobject listener, jstring jGrammar) {
     std::lock_guard<std::mutex> lock(g_engineMutex);
     if (!g_engine.loaded || g_engine.ctx == nullptr || g_engine.vocab == nullptr) {
         return env->NewStringUTF("");
@@ -221,6 +221,9 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeGenerate(
 
     g_cancelled.store(false);
     const std::string prompt = jniToStd(env, jPrompt);
+    // 2026-12-07 research integration: GBNF grammar-constrained decoding.
+    // Empty/absent grammar = unconstrained (chat, review, eval calls).
+    const std::string grammar = jGrammar != nullptr ? jniToStd(env, jGrammar) : "";
 
     llama_memory_clear(llama_get_memory(g_engine.ctx), false);
 
@@ -259,6 +262,16 @@ Java_com_tibatech_gptmax_bridge_LlamaBridge_nativeGenerate(
     // --- sampler chain ---------------------------------------------------------
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
+    // Grammar MUST be the FIRST sampler in the chain: it constrains the
+    // candidate token set before the top-k/top-p/temp transforms, so the
+    // model can only emit structurally valid output (the plan JSON). This
+    // is the research-backed fix for the #1 small-model failure mode —
+    // malformed tool/plan output (GBNF tool-calling: an 8B model becomes
+    // as reliable as prompt-hope + repair-retry never was).
+    if (!grammar.empty()) {
+        llama_sampler_chain_add(
+            smpl, llama_sampler_init_grammar(g_engine.vocab, grammar.c_str(), "root"));
+    }
     if (temperature <= 0.0f) {
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
