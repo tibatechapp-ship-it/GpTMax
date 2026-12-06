@@ -66,19 +66,25 @@ object FormulaEvaluator {
      * nesting in [tokenize] keep the sandbox total; a StackOverflowError
      * catch remains as a last-resort defense.
      */
-    fun evalOrNull(input: String): Double? = try {
+    fun evalOrNull(input: String): Double? {
+        // 2026-12-06 review: bounded input — a 100k-char "((((…" would
+        // recurse the parser to a StackOverflowError (an Error, NOT caught
+        // by the catch blocks below). The length + paren-depth bounds keep
+        // the sandbox total; the Error catch is a last-resort defense.
         if (input.length > MAX_INPUT_CHARS) return null
-        val tokens = tokenize(normalizeInput(input))
-        val parser = Parser(tokens)
-        val value = parser.parseExpression()
-        parser.expectEnd()
-        if (value.isNaN() || value.isInfinite()) null else value
-    } catch (_: EvalException) {
-        null
-    } catch (_: Exception) {
-        null
-    } catch (_: StackOverflowError) {
-        null
+        return try {
+            val tokens = tokenize(normalizeInput(input))
+            val parser = Parser(tokens)
+            val value = parser.parseExpression()
+            parser.expectEnd()
+            if (value.isNaN() || value.isInfinite()) null else value
+        } catch (_: EvalException) {
+            null
+        } catch (_: Exception) {
+            null
+        } catch (_: StackOverflowError) {
+            null
+        }
     }
 
     /**

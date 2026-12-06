@@ -475,7 +475,9 @@ object ScienceSolvers {
                         "F = ${fmt(m * aKey)} نيوتن",
                     )
                 } else if (m != null && m != 0.0) {
-                    val f = firstNum(query, "f") ?: firstNum(query, "قوه") ?: firstNum(query, "قوة") ?: nums.getOrNull(1)
+                    val f = firstNum(query, "f") ?: firstNum(query, "قوه") ?: firstNum(query, "قوة")
+                        ?: nums.getOrNull(1)
+                        ?: return null
                     build(
                         "قانون نيوتن الثاني F = m a",
                         listOf("a = F ÷ m = ${fmt(f)} ÷ ${fmt(m)}"),

@@ -469,12 +469,16 @@ class ModelsViewModel : ViewModel() {
         if (downloadJobs[entry.id]?.isActive == true) return
         val current = downloads.value[entry.id]
         if (current is DownloadState.Progress || current is DownloadState.Retrying) return
-        downloadJobs[entry.id] = viewModelScope.launch {
+        val job = viewModelScope.launch {
             models.download(entry).collect { state ->
                 downloads.value = downloads.value + (entry.id to state)
                 if (state is DownloadState.Done) refresh()
             }
-        }.invokeOnCompletion { downloadJobs.remove(entry.id) }
+        }
+        downloadJobs[entry.id] = job
+        // invokeOnCompletion returns a DisposableHandle — assign the JOB
+        // itself to the map (2026-12-06 CI compile fix).
+        job.invokeOnCompletion { downloadJobs.remove(entry.id) }
     }
 
     fun load(file: File) {
