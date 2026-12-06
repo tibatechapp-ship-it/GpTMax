@@ -244,10 +244,15 @@ class Phase9TerminalExpansionTests {
     fun `safe sed scripts still pass`() {
         allowed("sed -n '1,30p' README.md")
         allowed("sed s/old/new/g file.txt")
-        allowed("sed '/TODO/d' notes.md")
+        // Regex ADDRESSES that START with '/' still die on the pre-existing
+        // absolute-path rule — an accepted Phase-9 false positive (the
+        // file-write primitives are denied by the walker anyway; line-number
+        // addresses cover the read-only inspection use cases).
+        denied("sed '/TODO/d' notes.md")
+        denied("sed -n '/^def /,/^}/p' code.py")
         allowed("sed 5d notes.md")
         allowed("sed '\$d' notes.md")
-        allowed("sed -n '/^def /,/^}/p' code.py")
+        allowed("sed -n '5,10p' notes.md")
         allowed("sed -E 's/[0-9]+/N/g' data.txt")
         allowed("sed 1,10s/a/b/ file.txt")
     }

@@ -64,9 +64,14 @@ object SensitivePaths {
         // fragment matching on the final name closes the gap while keeping
         // UI files like CredentialsScreen.kt readable (there the fragment is
         // glued to more word characters, so it is not a word-boundary hit).
-        val name = parts.last()
+        // The fragment match runs on the basename STEM (extension stripped)
+        // with word boundaries plus an optional plural 's' — so
+        // `secrets.md` / `credentials.md` / `my-credentials.txt` /
+        // `private_key.md` are closed while `CredentialsScreen.kt` (the
+        // fragment is glued to more word characters) stays readable.
+        val stem = parts.last().substringBeforeLast('.')
         if (DIR_FRAGMENTS.any { frag ->
-                Regex("(^|[^a-z0-9])$frag([^a-z0-9]|$)").containsMatchIn(name)
+                Regex("(^|[^a-z0-9])$frag(s?)([^a-z0-9]|$)").containsMatchIn(stem)
             }
         ) {
             return true
