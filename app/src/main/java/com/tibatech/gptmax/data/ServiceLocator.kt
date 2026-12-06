@@ -14,6 +14,7 @@ import com.tibatech.gptmax.core.router.InferenceRouter
 import com.tibatech.gptmax.core.router.LocalEngine
 import com.tibatech.gptmax.data.db.AppDatabase
 import com.tibatech.gptmax.data.repo.ModelRepository
+import com.tibatech.gptmax.data.repo.TranscriptRepository
 import com.tibatech.gptmax.data.repo.WorkspaceRepository
 import com.tibatech.gptmax.data.settings.SettingsStore
 import java.io.File
@@ -30,6 +31,11 @@ object ServiceLocator {
     lateinit var settings: SettingsStore
         private set
     lateinit var database: AppDatabase
+        private set
+
+    /** 2026-12-06 review: the ONLY sanctioned write/read path for Room text columns —
+     *  chat transcripts and run goal/summary are sealed with SecretVault here. */
+    lateinit var transcripts: TranscriptRepository
         private set
     lateinit var workspace: WorkspaceRepository
         private set
@@ -60,6 +66,7 @@ object ServiceLocator {
         applicationContext = context.applicationContext
         settings = SettingsStore(context.applicationContext)
         database = AppDatabase.build(context.applicationContext)
+        transcripts = TranscriptRepository(database)
         workspace = WorkspaceRepository(context.applicationContext)
         models = ModelRepository(context.applicationContext)
         localEngine = LocalEngine()

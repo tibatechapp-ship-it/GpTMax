@@ -69,6 +69,16 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE sessionId = :session")
     suspend fun clearSession(session: String)
+
+    // TranscriptRepository one-time encryption migration (2026-12-06):
+    // legacy plaintext rows are sealed IN PLACE so existing installs upgrade
+    // without data loss.
+
+    @Query("SELECT * FROM messages")
+    suspend fun allMessages(): List<MessageEntity>
+
+    @Query("UPDATE messages SET content = :content WHERE id = :id")
+    suspend fun updateMessageContent(id: Long, content: String)
 }
 
 @Dao
@@ -81,6 +91,17 @@ interface AgentRunDao {
 
     @Query("UPDATE agent_runs SET phase = :phase, summary = :summary, finishedAt = :finishedAt WHERE id = :id")
     suspend fun finish(id: Long, phase: String, summary: String, finishedAt: Long)
+
+    // TranscriptRepository one-time encryption migration (2026-12-06).
+
+    @Query("SELECT * FROM agent_runs")
+    suspend fun allRuns(): List<AgentRunEntity>
+
+    @Query("UPDATE agent_runs SET goal = :goal WHERE id = :id")
+    suspend fun updateRunGoal(id: Long, goal: String)
+
+    @Query("UPDATE agent_runs SET summary = :summary WHERE id = :id")
+    suspend fun updateRunSummary(id: Long, summary: String)
 }
 
 // ---------------------------------------------------------------------------
