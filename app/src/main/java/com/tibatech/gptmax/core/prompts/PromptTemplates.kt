@@ -64,7 +64,7 @@ argsobj ::= "{" ws (member (ws "," ws member)*)? "}" ws
 member ::= string ws ":" ws string
 string ::= "\"" ( [^"\\\x7F\x00-\x1F] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F]) )* "\"" ws
 ws ::= [ \t\n]*
-""".trimIndent()
+"""
 
     fun chatSystem(): String =
         "You are GpTMax, a local-first AI coding studio running on Android. " +
