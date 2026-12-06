@@ -40,8 +40,10 @@ class AgentToolbeltTests {
     @Test
     fun `convert - compound units and molar-mass style ratios`() {
         assertEquals("9.8 m/s2 = 9.8 m/s^2", UnitEngine.convert("9.8 m/s2 to m/s^2"))
-        // g/mol composition works: 44.009 g/mol per mmol
-        assertEquals("44.009 g/mol = 44.009 g/mmol", UnitEngine.convert("44.009 g/mol to g/mmol"))
+        // g/mol -> mg/mmol is numerically 1:1 (both shrink by 1e-3)
+        assertEquals("44.009 g/mol = 44.009 mg/mmol", UnitEngine.convert("44.009 g/mol to mg/mmol"))
+        // plain g/mmol is a REAL 1000x shrink — dimensional analysis keeps it
+        assertTrue(UnitEngine.convert("44.009 g/mol to g/mmol").contains("0.044009"))
     }
 
     @Test

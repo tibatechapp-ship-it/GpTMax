@@ -141,6 +141,9 @@ object UnitEngine {
      */
     private val LOWER_ALIASES: Map<String, String> = mapOf(
         "mpa" to "MPa", "mhz" to "MHz", "mj" to "MJ",
+        // single-letter energy/power/voltage symbols are not SI prefixes —
+        // safe to accept lowercase (unlike a/f/p which are prefixes)
+        "j" to "J", "w" to "W", "v" to "V",
         "megawatt" to "MW", "milliwatt" to "mW", "kilowatt" to "kW",
         "megahertz" to "MHz", "kilohertz" to "kHz",
         "milliamp" to "mA", "millivolt" to "mV", "kilovolt" to "kV",
