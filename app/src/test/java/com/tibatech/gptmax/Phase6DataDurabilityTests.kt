@@ -244,7 +244,11 @@ class Phase6DataDurabilityTests {
         val events = core.events.replayCache.toList()
 
         assertTrue(events.filterIsInstance<AgentEvent.Log>()
-            .any { it.message.contains("تختلف عن الحالتين") || it.message.contains("differs from both") })
+            .any {
+                it.message.contains("تغيّرت منذ الانقطاع") || // round-4 Arabic log
+                    it.message.contains("تختلف عن الحالتين") || // legacy pin
+                    it.message.contains("differs from both")
+            })
         // The stale patch must NOT have clobbered the external edit.
         assertEquals("externally edited", ws.files["App.kt"])
     }
