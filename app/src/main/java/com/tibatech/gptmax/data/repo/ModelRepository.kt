@@ -206,6 +206,12 @@ class ModelRepository(private val context: Context) {
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
+        // 2026-12-06 review: a model download must never be silently
+        // redirected to a different host — the SHA-256 pin is bound to the
+        // catalog URL; https-to-http hops would also leak nothing but add a
+        // MITM surface. Fail closed instead.
+        .followRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     val modelsDir: File
@@ -244,6 +250,21 @@ class ModelRepository(private val context: Context) {
     fun download(entry: ModelCatalogEntry): Flow<DownloadState> = flow {
         val target = File(modelsDir, entry.fileName)
         val tmp = File(modelsDir, "${entry.fileName}.part")
+        // 2026-12-06 review: a 9 GB transfer must not start (or resume into)
+        // a full disk — ENOSPC used to burn 4 auto-retries rewriting GBs.
+        val freeBytes = runCatching {
+            android.os.StatFs(modelsDir.path).availableBytes
+        }.getOrDefault(Long.MAX_VALUE)
+        val needed = (entry.sizeBytes - tmp.length()).coerceAtLeast(0) + SAFETY_MARGIN_BYTES
+        if (freeBytes < needed) {
+            emit(
+                DownloadState.Error(
+                    "مساحة تخزين غير كافية: يلزم ${needed / (1024 * 1024)} MB متاحة " +
+                        "والمتاح ${freeBytes / (1024 * 1024)} MB",
+                ),
+            )
+            return@flow
+        }
         var attempt = 0
         var lastFailure: String? = null
         while (true) {
@@ -260,6 +281,18 @@ class ModelRepository(private val context: Context) {
                 return@flow
             }
             lastFailure = failure
+            // Disk-full is deterministic — retrying cannot fix it.
+            if (failure.contains("No space left", ignoreCase = true) ||
+                failure.contains("ENOSPC", ignoreCase = true)
+            ) {
+                emit(
+                    DownloadState.Error(
+                        "$failure — kept ${tmp.length() / (1024 * 1024)} MB; " +
+                            "free up storage and press Download to RESUME",
+                    ),
+                )
+                return@flow
+            }
             if (attempt >= MAX_AUTO_RETRIES) break
             emit(DownloadState.Retrying(tmp.length(), entry.sizeBytes, attempt, failure))
             delay(RETRY_BACKOFF_MS * attempt)
@@ -311,7 +344,25 @@ class ModelRepository(private val context: Context) {
                     .build()
                 client.newCall(request).execute().use { response ->
                     when {
-                        resumed && response.code == 206 -> Unit // resume confirmed
+                        resumed && response.code == 206 -> {
+                            // 2026-12-06 review: a 206 must prove it resumed
+                            // OUR artifact at OUR offset — a proxy that
+                            // returns a wrong Content-Range (or a replaced
+                            // upstream artifact) used to produce a
+                            // frankenfile caught only by the final SHA-256,
+                            // hours later.
+                            val cr = response.header("Content-Range")
+                            val declared = cr?.substringAfterLast('/')?.toLongOrNull()
+                            if (declared != null && declared != entry.sizeBytes) {
+                                runCatching { tmp.delete() }
+                                return "artifact changed upstream " +
+                                    "(Content-Range total $declared ≠ ${entry.sizeBytes})"
+                            }
+                            if (tmp.length() != offset) {
+                                runCatching { tmp.delete() }
+                                return "partial file changed on disk (${tmp.length()} ≠ $offset)"
+                            }
+                        }
                         resumed && response.code == 200 -> {
                             // Server ignored the Range header — restart cleanly.
                             resumed = false
@@ -401,5 +452,8 @@ class ModelRepository(private val context: Context) {
 
         /** Linear backoff between auto-resume attempts (5s, 10s, 15s). */
         const val RETRY_BACKOFF_MS = 5_000L
+
+        /** Headroom over the artifact size for the free-space check. */
+        const val SAFETY_MARGIN_BYTES = 512L * 1024 * 1024
     }
 }

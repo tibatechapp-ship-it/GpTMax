@@ -21,9 +21,10 @@ import org.junit.Test
  * rules-first not examples-first, and TEST it).
  *
  * Every numeric expectation in this file was cross-verified against an
- * independent Python reference (scripts/verify_science_values.py) BEFORE
- * being pinned here — the deterministic layer is only "stronger than the
- * model" if its ground truth is itself independently proven.
+ * independent Python reference in a prior session BEFORE being pinned here
+ * (2026-12-06 review: the cited scripts/verify_science_values.py never
+ * made it into the repo — the doc claim is dropped; the pins below ARE the
+ * ground truth of record now, each stated with its own tolerance).
  */
 class ScientificReferenceTests {
 
@@ -175,6 +176,9 @@ class ScientificReferenceTests {
         assertFalse(RuleMatcher.isScienceQuery("أصلح الخطأ في ملف App.kt وأعد تشغيل التطبيق"))
         assertFalse(RuleMatcher.isScienceQuery("create a README.md that explains this project"))
         assertFalse(RuleMatcher.isScienceQuery("refactor the agent loop and add tests"))
+        // 2026-12-06 review: '=' + the letter x alone is NOT science —
+        // the old loose gate intercepted this coding task.
+        assertFalse(RuleMatcher.isScienceQuery("set x=5 in the layout and rebuild"))
     }
 
     // ============================== 3. FormulaEvaluator: exact arithmetic
@@ -274,6 +278,29 @@ class ScientificReferenceTests {
         assertTrue(outC.contains("-1") && outC.contains("2i"))
     }
 
+    // 2026-12-06 review regressions: the quadratic fallback used to claim
+    // ANY "x^2"-bearing prose as an equation, and a=0 divided by zero.
+
+    @Test
+    fun `quadratic solver - prose with x2 but no equals sign is NOT an equation`() {
+        assertNull(ScienceSolvers.quadratic("what is the derivative of x^2"))
+        assertNull(ScienceSolvers.quadratic("اشتقاق x^2"))
+        assertNull(ScienceSolvers.quadratic("احسب نسبة x^2 من 80"))
+    }
+
+    @Test
+    fun `quadratic solver - a equals zero is not a quadratic`() {
+        assertNull(ScienceSolvers.quadratic("a=0 b=2 c=1"))
+    }
+
+    @Test
+    fun `mechanics solver - asking for acceleration divides force by mass`() {
+        // Old behavior multiplied the GIVEN force and answered F = 20.
+        val out = ScienceSolvers.mechanics("احسب تسارع جسم كتلته 2 تحت قوة 10")!!
+        assertTrue(out.contains("a ="))
+        assertTrue(out.contains("5"))
+    }
+
     @Test
     fun `percentage solver - arabic and percent sign`() {
         val out = ScienceSolvers.percentage("كم 15% من 80")!!
@@ -308,8 +335,10 @@ class ScientificReferenceTests {
 
     @Test
     fun `coulomb solver`() {
+        // 2026-12-06 review: the solver now uses the FULL CODATA k —
+        // 2e-6 * 3e-6 * 8.9875517873681764e9 / 0.01^2 = 5.39253107… N
         val out = ScienceSolvers.coulomb("قانون كولوم q1=2e-6 q2=3e-6 r=0.1")!!
-        assertTrue(out.contains("5.394"))
+        assertTrue(out.contains("5.3925"))
     }
 
     @Test
@@ -416,5 +445,8 @@ class ScientificReferenceTests {
         close(1.602176634e-19, PhysicsReference.Constants.E_CHARGE, 1e-45)
         close(96485.33212, PhysicsReference.Constants.FARADAY, 1e-5)
         close(9.80665, PhysicsReference.Constants.G, 1e-12)
+        // 2026-12-06 review: G is a MEASURED CODATA-2018 value — pinned so
+        // the previous 2sigma-off 6.674e-11 can never come back.
+        close(6.67430e-11, PhysicsReference.Constants.NEWTON_G, 1e-16)
     }
 }

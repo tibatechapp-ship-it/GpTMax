@@ -111,8 +111,13 @@ object RuleMatcher {
         // equation check on the RAW query: normalize() strips '=' and '^'
         // (they are not letters), so the normalized text can never show a
         // bare equation form like "x^2-3x+2=0"
+        //
+        // 2026-12-06 review: the old gate fired on ANY text containing '='
+        // plus the letter x — "set x=5 in the layout" was intercepted as
+        // science. Require an EQUATION-SHAPED string instead: a digit
+        // adjacent to x ("2x+1=7") or x raised to a power ("x^2-3x+2=0").
         val raw = query
-        if (raw.contains('=') && (raw.contains('x') || raw.contains('X') || raw.contains('²') || raw.contains("^2"))) return true
+        if (raw.contains('=') && EQUATION_SHAPE.containsMatchIn(raw)) return true
         val q = normalize(query)
         val hits = SCIENCE_HINTS.count { hint -> q.contains(normalize(hint)) }
         if (hits >= 1) return true
@@ -120,6 +125,10 @@ object RuleMatcher {
         if (FormulaEvaluator.evalOrNull(query) != null) return true
         return top(query, limit = 1, minScore = 4.0).isNotEmpty()
     }
+
+    /** An equation-looking string: a variable with a coefficient or power.
+     *  Linear patterns only — no nested quantifiers, no backtracking risk. */
+    private val EQUATION_SHAPE = Regex("""\d\s*[xX]|[xX]\s*[\^²]""")
 
     private val SCIENCE_HINTS = listOf(
         "معادلة", "قانون", "صيغة", "احسب", "حساب", "كم يساوي", "احسب المساحة",

@@ -30,6 +30,8 @@ import com.tibatech.gptmax.data.repo.WorkspaceRepository
 import com.tibatech.gptmax.data.settings.GpTMaxSettings
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------
 // Chat — local-first answers with a cloud fallback badge.
@@ -141,7 +144,13 @@ class ChatViewModel : ViewModel() {
                         _streamText.value += delta
                     }
                 }
-            }.onFailure { _streamText.value += "\n${InferenceSafety.failure("stream error: ${it.message}")}" }
+            }.onFailure { e ->
+                // 2026-12-06 review: cancellation (Stop / screen close) is
+                // control flow — swallowing it logged "stream error", left
+                // stale text in _streamText and masked the cancellation.
+                if (e is CancellationException) throw e
+                _streamText.value += "\n${InferenceSafety.failure("تعذّر بث الإجابة: ${e.message}")}"
+            }
 
             // Phase 2: control characters and overlong answers never enter
             // the persisted history. Device report 2026-12-04: an engine that
@@ -195,7 +204,9 @@ class AgentViewModel : ViewModel() {
     // Phase 3 (external review, resumability): an interrupted run leaves a
     // persisted snapshot; the screen offers Resume / Discard until cleared.
     private val resumeStore = ServiceLocator.resumeStore
-    val resumable = MutableStateFlow<ResumableRun?>(resumeStore.load())
+    // 2026-12-06 review: the snapshot is read from DISK — the old property
+    // initializer did that on the main thread. It loads asynchronously now.
+    val resumable = MutableStateFlow<ResumableRun?>(null)
 
     val phase = MutableStateFlow<AgentPhase>(AgentPhase.IDLE)
     val steps = MutableStateFlow<List<AgentStep>>(emptyList())
@@ -211,27 +222,30 @@ class AgentViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
+            resumable.value = withContext(Dispatchers.IO) { resumeStore.load() }
+        }
+        viewModelScope.launch {
             core.events.collect { e ->
                 when (e) {
                     is AgentEvent.PhaseChanged -> phase.value = e.phase
                     is AgentEvent.StepStarted -> upsert(e.step)
                     is AgentEvent.StepFinished -> upsert(e.step)
                     is AgentEvent.ApprovalRequired -> appendLog(
-                        "approval needed: ${e.step.tool} ${e.step.description}",
+                        "مطلوب موافقتك: ${e.step.tool} — ${e.step.description}",
                     )
                     is AgentEvent.Log -> appendLog(e.message)
                     is AgentEvent.Metrics -> {
                         perf.value = (perf.value + "${e.label} ${e.millis}ms").takeLast(20)
-                        appendLog("perf: ${e.label} ${e.millis}ms")
+                        appendLog("الأداء: ${e.label} ${e.millis}ms")
                     }
                     is AgentEvent.Resumed -> appendLog(
-                        "resumed: ${e.fromStep}/${e.totalSteps} steps already done",
+                        "استئناف: ${e.fromStep}/${e.totalSteps} خطوة أُنجزت مسبقًا",
                     )
                     is AgentEvent.Completed -> {
                         // Phase 5: the outcome is honest — log the status so
                         // "partial"/"blocked"/"unverified" never read as success.
                         appendLog(
-                            "completed (${e.status.name.lowercase().replace('_', ' ')}): ${e.summary}",
+                            "اكتمل (${e.status.name.lowercase().replace('_', ' ')}): ${e.summary}",
                         )
                         // Phase 5 resumability policy: only DONE drops the
                         // snapshot; PARTIAL/BLOCKED/VERIFY_FAILED runs stay
@@ -246,7 +260,7 @@ class AgentViewModel : ViewModel() {
                         }
                     }
                     is AgentEvent.Failed -> {
-                        appendLog("failed: ${e.error}")
+                        appendLog("فشل: ${e.error}")
                         // Phase 3: a cancelled/failed run stays resumable.
                         resumable.value = resumeStore.load()
                         if (runRowId != 0L) {
@@ -269,7 +283,7 @@ class AgentViewModel : ViewModel() {
                     if (core.running.value) {
                         core.cancel()
                         approval.cancelPending()
-                        appendLog("workspace changed mid-run — agent cancelled")
+                        appendLog("تغيّرت مساحة العمل أثناء التشغيل — أُوقِف الوكيل")
                     }
                 }
             }
@@ -292,7 +306,7 @@ class AgentViewModel : ViewModel() {
             steps.value = emptyList()
             logs.value = emptyList()
             perf.value = emptyList()
-            appendLog("[local identity card — answered offline, no model call]")
+            appendLog("[بطاقة هوية محلية — أُجيب دون اتصال، بلا استدعاء للنموذج]")
             appendLog(identity)
             phase.value = AgentPhase.IDLE
             return
@@ -305,7 +319,7 @@ class AgentViewModel : ViewModel() {
             steps.value = emptyList()
             perf.value = emptyList()
             logs.value = emptyList()
-            appendLog("[scientific reference — answered offline, no model call]")
+            appendLog("[مرجع علمي — أُجيب دون اتصال، بلا استدعاء للنموذج]")
             appendLog(science.text)
             phase.value = AgentPhase.IDLE
             return
@@ -339,7 +353,7 @@ class AgentViewModel : ViewModel() {
         if (core.running.value) return
         val current = workspace.root.value?.uri?.toString()
         if (snapshot.workspaceUri != null && snapshot.workspaceUri != current) {
-            appendLog("cannot resume: the run was pinned to a different workspace")
+            appendLog("لا يمكن الاستئناف: التشغيل مرتبط بمساحة عمل مختلفة")
             return
         }
         steps.value = snapshot.toAgentSteps().sortedBy { it.index }
@@ -417,6 +431,16 @@ class ModelsViewModel : ViewModel() {
     val loadedModel = MutableStateFlow("")
     val benchmarkStatus = MutableStateFlow<ModelBenchmarkStatus>(ModelBenchmarkStatus.Idle)
 
+    // 2026-12-06 review: a native load() swap under a second load() "would
+    // crash" (this file's own comment) — the double-tap guard is now an
+    // atomic CAS flag set SYNCHRONOUSLY, not a StateFlow set later.
+    private val loadInFlight = AtomicBoolean(false)
+
+    // 2026-12-06 review: in-flight download jobs are kept per model id so
+    // a second tap cannot spawn a competing flow over the same .part file,
+    // and the UI can CANCEL a multi-GB transfer.
+    private val downloadJobs = mutableMapOf<String, Job>()
+
     init {
         refresh()
         engineLoaded.value = local.isLoaded
@@ -426,46 +450,64 @@ class ModelsViewModel : ViewModel() {
     }
 
     fun refresh() {
-        installed.value = models.installed()
+        viewModelScope.launch {
+            installed.value = withContext(Dispatchers.IO) { models.installed() }
+        }
+    }
+
+    /** Cancels an in-flight download; the .part file is kept for resume. */
+    fun cancelDownload(id: String) {
+        downloadJobs.remove(id)?.cancel()
     }
 
     fun download(entry: ModelCatalogEntry) {
         // Resumable download (2026-12-05): Progress AND Retrying are both
         // "transfer in flight" — a second tap must not spawn a competing
-        // flow that would fight over the same .part file.
+        // flow that would fight over the same .part file. The live Job is
+        // the authoritative in-flight marker (2026-12-06 review): the old
+        // state-flow probe had a race window before the first emission.
+        if (downloadJobs[entry.id]?.isActive == true) return
         val current = downloads.value[entry.id]
         if (current is DownloadState.Progress || current is DownloadState.Retrying) return
-        viewModelScope.launch {
+        downloadJobs[entry.id] = viewModelScope.launch {
             models.download(entry).collect { state ->
                 downloads.value = downloads.value + (entry.id to state)
                 if (state is DownloadState.Done) refresh()
             }
-        }
+        }.invokeOnCompletion { downloadJobs.remove(entry.id) }
     }
 
     fun load(file: File) {
+        // Atomic double-tap guard: set BEFORE any suspension point.
+        if (!loadInFlight.compareAndSet(false, true)) return
         if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
-            engineError.value = "cannot swap models while the quality check is running"
+            engineError.value = "لا يمكن تبديل النموذج أثناء فحص الجودة"
+            loadInFlight.set(false)
             return
         }
         // Review #3: refuse while the agent runs OR the engine is mid-generation
         // (chat streaming) — swapping underneath a native read would crash.
         if (agent.running.value || local.busy) {
-            engineError.value = "cannot swap models: a generation is running"
+            engineError.value = "لا يمكن تبديل النموذج: هناك توليد قيد التشغيل"
+            loadInFlight.set(false)
             return
         }
         viewModelScope.launch {
-            benchmarkStatus.value = ModelBenchmarkStatus.Idle
-            val s: GpTMaxSettings = settings.snapshot()
-            val ok = local.load(file.absolutePath, s.nCtx, s.nThreads)
-            engineLoaded.value = ok && local.isLoaded
-            if (ok) {
-                engineError.value = ""
-                loadedModel.value = file.absolutePath
-                settings.setLocalModel(file.absolutePath)
-                runModelBenchmark()
-            } else {
-                engineError.value = local.lastError.ifBlank { "load failed" }
+            try {
+                benchmarkStatus.value = ModelBenchmarkStatus.Idle
+                val s: GpTMaxSettings = settings.snapshot()
+                val ok = local.load(file.absolutePath, s.nCtx, s.nThreads)
+                engineLoaded.value = ok && local.isLoaded
+                if (ok) {
+                    engineError.value = ""
+                    loadedModel.value = file.absolutePath
+                    settings.setLocalModel(file.absolutePath)
+                    runModelBenchmark()
+                } else {
+                    engineError.value = local.lastError.ifBlank { "فشل تحميل النموذج" }
+                }
+            } finally {
+                loadInFlight.set(false)
             }
         }
     }
@@ -499,11 +541,11 @@ class ModelsViewModel : ViewModel() {
     /** Review #3: refuse to unload while the agent or a chat stream holds the engine. */
     fun unload() {
         if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
-            engineError.value = "cannot unload while the quality check is running"
+            engineError.value = "لا يمكن إلغاء تحميل المحرك أثناء فحص الجودة"
             return
         }
         if (agent.running.value || local.busy) {
-            engineError.value = "cannot unload: a generation is running"
+            engineError.value = "لا يمكن الإلغاء: هناك توليد قيد التشغيل"
             return
         }
         local.unload()
@@ -514,11 +556,11 @@ class ModelsViewModel : ViewModel() {
     /** Review #3: refuse to delete the model file a run or stream is reading. */
     fun delete(file: File) {
         if (benchmarkStatus.value is ModelBenchmarkStatus.Running) {
-            engineError.value = "cannot delete models while the quality check is running"
+            engineError.value = "لا يمكن حذف النماذج أثناء فحص الجودة"
             return
         }
         if (agent.running.value || local.busy) {
-            engineError.value = "cannot delete: a generation is running on this model"
+            engineError.value = "لا يمكن الحذف: هناك توليد قيد التشغيل على هذا النموذج"
             return
         }
         models.delete(file)
@@ -547,12 +589,21 @@ class EditorViewModel : ViewModel() {
     // an error instead of silently reporting success.
     private val saveTransaction = SaveTransaction(workspace)
 
-    val files = MutableStateFlow<List<WorkspaceRepository.FileNode>>(emptyList())
-    val openFile = MutableStateFlow("")
-    val content = MutableStateFlow("")
-    val dirty = MutableStateFlow(false)
-    val saving = MutableStateFlow(false)
-    val saveError = MutableStateFlow("")
+    // 2026-12-06 review: the UI used to write these flows DIRECTLY
+    // (EditorScreen set openFile.value = ""). Expose read-only StateFlows;
+    // mutations go through the view-model (closeFile() added below).
+    private val _files = MutableStateFlow<List<WorkspaceRepository.FileNode>>(emptyList())
+    val files: StateFlow<List<WorkspaceRepository.FileNode>> = _files.asStateFlow()
+    private val _openFile = MutableStateFlow("")
+    val openFile: StateFlow<String> = _openFile.asStateFlow()
+    private val _content = MutableStateFlow("")
+    val content: StateFlow<String> = _content.asStateFlow()
+    private val _dirty = MutableStateFlow(false)
+    val dirty: StateFlow<Boolean> = _dirty.asStateFlow()
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+    private val _saveError = MutableStateFlow("")
+    val saveError: StateFlow<String> = _saveError.asStateFlow()
 
     /** Phase 6: bumped on every keystroke — binds a save to its text version. */
     private var editGeneration = 0L
@@ -566,20 +617,33 @@ class EditorViewModel : ViewModel() {
     }
 
     fun refresh() {
-        viewModelScope.launch { files.value = collectFiles(maxDepth = 4) }
+        viewModelScope.launch {
+            _files.value = withContext(Dispatchers.IO) { collectFiles(maxDepth = 4) }
+        }
     }
 
     fun open(path: String) {
         viewModelScope.launch {
-            content.value = workspace.read(path) ?: ""
-            openFile.value = path
-            dirty.value = false
+            val text = withContext(Dispatchers.IO) { workspace.read(path) } ?: ""
+            _content.value = text
+            _openFile.value = path
+            _dirty.value = false
         }
     }
 
+    /** 2026-12-06 review: the ONLY sanctioned way for the UI to close a file. */
+    fun closeFile() {
+        // An unsaved file is refused: the caller (EditorScreen) shows the
+        // save bar instead of silently discarding the user's edits.
+        if (_dirty.value) return
+        _openFile.value = ""
+        _content.value = ""
+        _saveError.value = ""
+    }
+
     fun onContentChange(value: String) {
-        content.value = value
-        dirty.value = true
+        _content.value = value
+        _dirty.value = true
         editGeneration += 1
     }
 
@@ -599,26 +663,26 @@ class EditorViewModel : ViewModel() {
         val generationAtCall = editGeneration
         val rootAtCall = workspace.root.value?.uri?.toString()
         viewModelScope.launch {
-            saving.value = true
-            saveError.value = ""
-            val outcome = saveTransaction.save(path, textAtCall)
-            saving.value = false
+            _saving.value = true
+            _saveError.value = ""
+            val outcome = withContext(Dispatchers.IO) { saveTransaction.save(path, textAtCall) }
+            _saving.value = false
             val rootNow = workspace.root.value?.uri?.toString()
             when {
                 rootNow != rootAtCall -> {
-                    dirty.value = true
-                    saveError.value = "workspace changed during save — re-open the file in the new project and save again"
+                    _dirty.value = true
+                    _saveError.value = "تغيّرت مساحة العمل أثناء الحفظ — أعد فتح الملف في المشروع الجديد ثم احفظ"
                 }
-                outcome.confirmed && editGeneration == generationAtCall -> dirty.value = false
+                outcome.confirmed && editGeneration == generationAtCall -> _dirty.value = false
                 outcome.confirmed -> {
                     // Older text landed, but newer edits exist — they remain unsaved.
-                    dirty.value = true
+                    _dirty.value = true
                 }
                 else -> {
                     // The unsaved flag stays TRUE: the user's edits are not on
                     // disk yet, and the reason is surfaced instead of swallowed.
-                    dirty.value = true
-                    saveError.value = outcome.error
+                    _dirty.value = true
+                    _saveError.value = outcome.error
                 }
             }
         }
@@ -626,7 +690,7 @@ class EditorViewModel : ViewModel() {
 
     /** Phase 6: the user acknowledged the save failure banner. */
     fun dismissSaveError() {
-        saveError.value = ""
+        _saveError.value = ""
     }
 
     private suspend fun collectFiles(maxDepth: Int): List<WorkspaceRepository.FileNode> {

@@ -4,18 +4,26 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 // ---------------------------------------------------------------------------
 // Entities
 // ---------------------------------------------------------------------------
 
-@Entity(tableName = "messages")
+@Entity(
+    tableName = "messages",
+    // 2026-12-06 review: observe()/history() filter+sort on (sessionId,
+    // createdAt) — without the index every conversation open was a full scan.
+    indices = [Index("sessionId", "createdAt")],
+)
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val sessionId: String,
@@ -25,7 +33,10 @@ data class MessageEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "agent_runs")
+@Entity(
+    tableName = "agent_runs",
+    indices = [Index("startedAt")],
+)
 data class AgentRunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val goal: String,
@@ -78,7 +89,7 @@ interface AgentRunDao {
 
 @Database(
     entities = [MessageEntity::class, AgentRunEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -86,9 +97,27 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun agentRunDao(): AgentRunDao
 
     companion object {
+        /**
+         * v1 -> v2: add the hot-query indices. Data-preserving on purpose —
+         * 2026-12-06 review removed fallbackToDestructiveMigration(): a
+         * version bump must never silently WIPE the user's chat transcript
+         * and agent-run history.
+         */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "index_messages_sessionId_createdAt ON messages(sessionId, createdAt)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_agent_runs_startedAt ON agent_runs(startedAt)",
+                )
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "gptmax.db")
-                .fallbackToDestructiveMigration()
+                .addMigrations(MIGRATION_1_2)
                 .build()
     }
 }

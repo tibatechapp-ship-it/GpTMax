@@ -1,6 +1,7 @@
 package com.tibatech.gptmax.core.agent
 
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -128,16 +129,34 @@ class WriteJournal(
             // Contents FIRST, meta LAST — meta is the commit point.
             // (local capture: smart casts don't cross the lambda boundary)
             val d = dir
+            // 2026-12-06 review: failures are now LOUD. The old bare
+            // runCatching swallowed a disk-full/IO error and still committed
+            // the meta — a later rollback then restored NOTHING while the
+            // resume verifier believed the content was "preserved in the
+            // journal". Each side file is also written via tmp + fsync +
+            // atomic rename so a power-loss reorder cannot commit a meta
+            // pointing at torn bytes.
             runCatching {
                 d.mkdirs()
+                fun durableWrite(name: String, content: String) {
+                    val stage = File(d, "$name.tmp")
+                    FileOutputStream(stage).use { fos ->
+                        fos.write(content.toByteArray(Charsets.UTF_8))
+                        fos.fd.sync()
+                    }
+                    if (!stage.renameTo(File(d, name))) {
+                        stage.delete()
+                        throw java.io.IOException("journal rename failed for $name")
+                    }
+                }
                 if (entry.previousContent != null) {
-                    File(d, beforeFile(meta.seq)).writeText(entry.previousContent, Charsets.UTF_8)
+                    durableWrite(beforeFile(meta.seq), entry.previousContent)
                 }
                 if (entry.newContent != null) {
-                    File(d, afterFile(meta.seq)).writeText(entry.newContent, Charsets.UTF_8)
+                    durableWrite(afterFile(meta.seq), entry.newContent)
                 }
-                File(d, metaFile(meta.seq)).writeText(json.encodeToString(meta), Charsets.UTF_8)
-            }
+                durableWrite(metaFile(meta.seq), json.encodeToString(meta))
+            }.onFailure { throw it }
             index.addLast(meta)
             while (index.size > maxEntries) dropOldest()
         } else {

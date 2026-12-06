@@ -68,9 +68,17 @@ class Phase2InferenceSafetyTests {
         assertTrue(InferenceSafety.isFailureText("[local engine not loaded — download a GGUF model]"))
         assertTrue(InferenceSafety.isFailureText("[cloud bridge not configured — add a key]"))
         assertTrue(InferenceSafety.isFailureText("[cloud error 401] bad key"))
-        assertTrue(
+        // 2026-12-06 review: a cap marker is a SUCCESSFUL (truncated) answer,
+        // not a failure — the old bracketed form made the router re-send the
+        // whole request to the fallback provider.
+        assertFalse(
             InferenceSafety.isFailureText(
                 "partial answer\n[output truncated at 200000 chars]",
+            ),
+        )
+        assertFalse(
+            InferenceSafety.isFailureText(
+                "partial answer\n…(output truncated at 200000 chars)",
             ),
         )
     }

@@ -11,11 +11,13 @@ object SensitivePaths {
     /** File/directory names that are excluded wherever they appear in a path. */
     private val NAMES = setOf(
         ".aws", ".ssh", ".gnupg", ".gpg", ".kube", ".docker", ".netrc",
-        ".npmrc", ".pypirc", ".htpasswd", ".env",
+        ".npmrc", ".pypirc", ".htpasswd", ".env", ".git-credentials",
         "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
         "known_hosts", "authorized_keys",
-        "credentials", "credentials.json", "service-account.json",
+        "credentials", "credentials.json", "credentials.txt",
+        "service-account.json",
         "client_secret.json", "secrets.json", "secrets.properties",
+        "secrets.txt", "api_key.txt", "apikey.txt", "password.txt", "passwords.txt",
         "keystore.properties", "secrets",
     )
 
@@ -62,11 +64,31 @@ object SensitivePaths {
      * Review #2 follow-up: irreversible key/keystore/credential material must
      * never be overwritten or deleted by the agent, even behind the approval
      * gate. Read exclusion alone is not enough for destructive operations.
+     *
+     * 2026-12-06 review: the write guard now ALSO covers sensitive parent
+     * directories and fragment/prefix matches on the final name — the old
+     * last-name-only check let `.git-credentials`, `credentials.txt`,
+     * `secrets/x.txt` or `my-credentials.txt` be overwritten or deleted.
+     * Committed example templates stay writable (EXEMPT first).
      */
     fun isProtectedFromWrite(path: String): Boolean {
-        val name = path.trim().trim('/').lowercase().substringAfterLast('/')
+        val clean = path.trim().trim('/').lowercase()
+        if (clean.isBlank()) return false
+        val name = clean.substringAfterLast('/')
+        if (name in EXEMPT_NAMES) return false
         if (name in NAMES) return true
-        return EXTENSIONS.any { name.endsWith(it) }
+        if (EXTENSIONS.any { name.endsWith(it) }) return true
+        if (NAME_PREFIXES.any { name.startsWith(it) }) return true
+        if (DIR_FRAGMENTS.any { name.contains(it) }) return true
+        val parents = clean.substringBeforeLast('/')
+        if (parents.isNotBlank()) {
+            val sensitive = parents.split('/').any { part ->
+                part in NAMES || NAME_PREFIXES.any { part.startsWith(it) } ||
+                    DIR_FRAGMENTS.any { part.contains(it) }
+            }
+            if (sensitive) return true
+        }
+        return false
     }
 
     fun describe(path: String): String =

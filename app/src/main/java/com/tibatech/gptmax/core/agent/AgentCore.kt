@@ -10,12 +10,14 @@ import com.tibatech.gptmax.core.router.InferenceRouter
 import com.tibatech.gptmax.core.router.LlmRequest
 import com.tibatech.gptmax.core.router.TaskKind
 import com.tibatech.gptmax.core.science.ScienceOrchestrator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -95,15 +97,25 @@ class AgentCore(
     @Volatile
     private var cancelled = false
 
+    /**
+     * 2026-12-06 review: the old check-then-set on _running was not atomic —
+     * two rapid run() calls could both pass the guard. tryLock() is the
+     * atomic gate; _running stays as the UI-facing state.
+     */
+    private val runMutex = Mutex()
+
     /** Per-request cancellation: takes effect at the next loop boundary. */
     fun cancel() {
         cancelled = true
+        // 2026-12-06 review: cancel() also releases an agent suspended at
+        // the approval gate — without this the run stayed parked there.
+        approval.cancelPending()
     }
 
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun run(task: AgentTask, resume: ResumableRun? = null) {
-        if (_running.value) {
+        if (!runMutex.tryLock()) {
             emit(AgentEvent.Failed("another run is already active"))
             return
         }
@@ -119,11 +131,15 @@ class AgentCore(
                 emit(AgentEvent.Resumed(done, resume.steps.size))
                 emit(
                     AgentEvent.Log(
-                        "resuming run ${resume.taskId.take(8)} — " +
-                            "$done/${resume.steps.size} steps already completed",
+                        "استئناف التشغيل ${resume.taskId.take(8)} — " +
+                            "أُنجز $done/${resume.steps.size} خطوة مسبقًا",
                     ),
                 )
                 bounded = resume.toAgentSteps().take(maxSteps)
+                // 2026-12-06 review: the truncation flag must survive resume —
+                // a resumed TRUNCATED plan whose finish step survived inside
+                // maxSteps could otherwise be reported DONE despite the cut.
+                planTruncated = resume.steps.size >= maxSteps
                 // Phase 6 (external review, data durability): verify the
                 // CURRENT on-disk state of every pending write against the
                 // DURABLE journal before anything re-runs. A process death
@@ -152,8 +168,8 @@ class AgentCore(
                 if (planTruncated) {
                     emit(
                         AgentEvent.Log(
-                            "plan truncated to $maxSteps of ${plan.size} steps — " +
-                                "the run cannot be reported as fully successful",
+                            "قُصّت الخطة إلى $maxSteps من ${plan.size} خطوة — " +
+                                "لا يمكن اعتبار التشغيل ناجحًا بالكامل",
                         ),
                     )
                 }
@@ -186,7 +202,7 @@ class AgentCore(
                 if (resume != null && step.status == AgentStep.Status.DONE) {
                     emit(
                         AgentEvent.Log(
-                            "resuming: step ${step.index} (${step.tool}) already done — skipped",
+                            "استئناف: الخطوة ${step.index} (${step.tool}) أُنجزت سابقًا — تجاوزها",
                         ),
                     )
                     executed += step
@@ -321,7 +337,7 @@ class AgentCore(
                 TaskKind.VALIDATE,
             )
             emit(AgentEvent.Metrics("validating", elapsed(validateStart)))
-            emit(AgentEvent.Log("review via ${validation.source.name.lowercase()}: " +
+            emit(AgentEvent.Log("التحقق عبر ${validation.source.name.lowercase()}: " +
                 InferenceSafety.sanitize(validation.text, 300)))
 
             // Review #6: surface the p95 snapshot of the slowest tools.
@@ -349,7 +365,7 @@ class AgentCore(
                 failedCount > 0 -> CompletionStatus.PARTIAL to
                     "$failedCount step(s) failed"
                 planTruncated -> CompletionStatus.PARTIAL to
-                    "plan truncated to $maxSteps steps"
+                    "قُصّت الخطة إلى $maxSteps خطوة"
                 !reachedFinish || pendingBeforeFinish > 0 -> CompletionStatus.PARTIAL to
                     if (!reachedFinish) "plan ended without its finish step"
                     else "$pendingBeforeFinish planned step(s) never ran"
@@ -379,9 +395,12 @@ class AgentCore(
                 resumeStore?.clear()
             } else {
                 persistSnapshot(bounded, task, "ACTING", runStart)
-                emit(AgentEvent.Log("run kept resumable (status: ${status.name.lowercase()}"))
+                emit(AgentEvent.Log("التشغيل قابل للاستئناف (الحالة: ${status.name.lowercase()})"))
             }
         } catch (t: Throwable) {
+            // 2026-12-06 review: cancellation is control flow — swallowing it
+            // converted a cancelled scope into FAILED and kept the loop alive.
+            if (t is CancellationException) throw t
             // Phase 8: a crash is also a fact — the next run should not walk
             // into the same dead end blind.
             runCatching {
@@ -395,6 +414,7 @@ class AgentCore(
             emit(AgentEvent.PhaseChanged(AgentPhase.FAILED))
         } finally {
             _running.value = false
+            runMutex.unlock()
         }
     }
 
@@ -411,7 +431,7 @@ class AgentCore(
         if (memoryLines.isNotEmpty()) {
             emit(
                 AgentEvent.Log(
-                    "memory: ${memoryLines.size} fact(s) recalled from previous runs",
+                    "الذاكرة: استُرجعت ${memoryLines.size} معلومة من تشغيلات سابقة",
                 ),
             )
         }
@@ -421,7 +441,7 @@ class AgentCore(
         // formula mid-plan. Non-science goals get nothing here.
         val scienceLines = runCatching { ScienceOrchestrator.augment(task.goal) }.getOrNull().orEmpty()
         if (scienceLines.isNotEmpty()) {
-            emit(AgentEvent.Log("science: ${scienceLines.size} rule(s) injected into planning"))
+            emit(AgentEvent.Log("المرجع العلمي: أُدرج ${scienceLines.size} قانونًا في التخطيط"))
         }
         val joined = (memoryLines + scienceLines).joinToString("\n")
         val raw = router.completeWithFallback(
@@ -435,7 +455,7 @@ class AgentCore(
             ),
             TaskKind.PLAN,
         )
-        emit(AgentEvent.Log("plan via ${raw.source.name.lowercase()}: " +
+        emit(AgentEvent.Log("الخطة عبر ${raw.source.name.lowercase()}: " +
             InferenceSafety.sanitize(raw.text, 200)))
         // A typed failure must never reach PlanParser as if it were a plan.
         if (InferenceSafety.isFailureText(raw.text)) return emptyList()
@@ -445,7 +465,7 @@ class AgentCore(
         // most small-model formatting failures convert to a valid plan
         // instead of failing the whole run.
         if (steps.isEmpty()) {
-            emit(AgentEvent.Log("plan not parseable — one corrective repair attempt"))
+            emit(AgentEvent.Log("الخطة غير قابلة للتحليل — محاولة إصلاح واحدة"))
             val repair = router.completeWithFallback(
                 LlmRequest(
                     messages = listOf(PromptTemplates.planRepairSystem(raw.text)),
@@ -458,7 +478,7 @@ class AgentCore(
                 steps = PlanParser.parse(InferenceSafety.sanitize(repair.text))
             }
             if (steps.isNotEmpty()) {
-                emit(AgentEvent.Log("plan repaired — ${steps.size} step(s) parsed"))
+                emit(AgentEvent.Log("أُصلحت الخطة — حُلّت ${steps.size} خطوة"))
             }
         }
         return steps
@@ -564,8 +584,8 @@ class AgentCore(
                         "(journal-verified) — not re-executed"
                     emit(
                         AgentEvent.Log(
-                            "resume check: step ${step.index} (${step.tool} $path) " +
-                                "already applied — skipped",
+                            "فحص الاستئناف: الخطوة ${step.index} (${step.tool} $path) " +
+                                "طُبّقت مسبقًا — تجاوزها",
                         ),
                     )
                 }

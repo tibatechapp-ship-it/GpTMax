@@ -12,7 +12,8 @@ object PhysicsReference {
     object Constants {
         const val C = 299_792_458.0            // سرعة الضوء (م/ث) — معرفة بالتعريف
         const val G = 9.80665                  // التسارع الجذبي القياسي (م/ث²)
-        const val NEWTON_G = 6.674e-11         // ثابت التجاذب الكوني (N·m²/kg²)
+        const val NEWTON_G = 6.67430e-11        // ثابت التجاذب الكوني (N·m²/kg²) —
+        // CODATA-2018 measured (not fixed) value; 2026-12-06 review fixed 6.674e-11
         const val PLANCK = 6.62607015e-34      // بلانك (J·s) — معرفة بالتعريف
         const val HBAR = 1.054571817e-34       // بلانك المخفض ħ (J·s)
         const val KB = 1.380649e-23            // بولتزمان (J/K) — معرفة بالتعريف

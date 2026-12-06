@@ -108,6 +108,12 @@ object CommandSandbox {
             val builder = ProcessBuilder(argv)
                 .directory(scratch)
                 .redirectErrorStream(true)
+                // 2026-12-06 review: the child's stdin stayed an open PIPE —
+                // an allowlisted stdin-reader (`cat`, `sort`, `wc`, `base64 -d`
+                // with no file argument) blocked on it until the full timeout
+                // was burned on EVERY such call. /dev/null gives an immediate
+                // EOF and keeps the tool read-only.
+                .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
             // Strip the inherited environment entirely, then expose the bare
             // minimum the child needs to answer.
             builder.environment().clear()

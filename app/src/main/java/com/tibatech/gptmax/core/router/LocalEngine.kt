@@ -3,6 +3,7 @@ package com.tibatech.gptmax.core.router
 import com.tibatech.gptmax.bridge.LlamaBridge
 import com.tibatech.gptmax.bridge.OnTokenListener
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,7 +48,12 @@ class LocalEngine(
 
     suspend fun load(modelPath: String, nCtx: Int = 4096, nThreads: Int = 4): Boolean =
         withContext(Dispatchers.Default) {
-            LlamaBridge.nativeInit(modelPath, nCtx, nThreads, /* nGpuLayers */ 0)
+            // 2026-12-06 review: a failed System.loadLibrary poisons this
+            // object with ExceptionInInitializerError — nativeInit must never
+            // surface an uncaught Error into a viewModelScope. Fail closed.
+            runCatching {
+                LlamaBridge.nativeInit(modelPath, nCtx, nThreads, /* nGpuLayers */ 0)
+            }.getOrDefault(false)
         }
 
     fun unload() {
@@ -83,21 +89,32 @@ class LocalEngine(
             val temperature = InferenceSafety.clampTemperature(request.temperature ?: 0.2f)
                 ?: 0.2f
 
-            val text = generationMutex.withLock {
-                withTimeout(GENERATION_TIMEOUT_MS) {
-                    LlamaBridge.nativeGenerate(
-                        prompt = prompt,
-                        maxTokens = maxTokens,
-                        temperature = temperature,
-                        topP = 0.9f,
-                        topK = 40,
-                        listener = object : OnTokenListener {
-                            override fun onToken(piece: String) {
-                                onDelta(piece)
-                            }
-                        },
-                    )
+            // 2026-12-06 review: withTimeout over a BLOCKING JNI call does
+            // not stop the native generation — the timeout exception only
+            // surfaced AFTER the native call returned, so the engine looked
+            // hung and queued every later request behind it. On timeout or
+            // scope cancellation we now drive the cooperative native stop
+            // (the JNI token loop checks the flag between tokens) and rethrow.
+            val text = try {
+                generationMutex.withLock {
+                    withTimeout(GENERATION_TIMEOUT_MS) {
+                        LlamaBridge.nativeGenerate(
+                            prompt = prompt,
+                            maxTokens = maxTokens,
+                            temperature = temperature,
+                            topP = 0.9f,
+                            topK = 40,
+                            listener = object : OnTokenListener {
+                                override fun onToken(piece: String) {
+                                    onDelta(piece)
+                                }
+                            },
+                        )
+                    }
                 }
+            } catch (ce: CancellationException) {
+                runCatching { LlamaBridge.nativeStop() }
+                throw ce
             }
             LlmResult(text = text, source = Source.LOCAL)
         }

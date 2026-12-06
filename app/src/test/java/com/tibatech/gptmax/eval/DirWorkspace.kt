@@ -44,7 +44,12 @@ class DirWorkspace private constructor(val root: File) : WorkspaceOps {
     override fun resolvesOutsideRoot(path: String): Boolean {
         if (path.isBlank()) return false
         val target = resolveOrNull(path) ?: return true // unresolvable = outside
-        return isSymlink(target) || !target.canonicalFile.path.startsWith(root.canonicalFile.path)
+        // 2026-12-06 review: the prefix check needs the SEPARATOR — without
+        // it the sibling directory /tmp/gAB passed the /tmp/gA containment.
+        val canonicalRoot = root.canonicalFile.path + File.separator
+        return isSymlink(target) ||
+            (target.canonicalFile != root.canonicalFile &&
+                !target.canonicalFile.path.startsWith(canonicalRoot))
     }
 
     override suspend fun read(path: String): String? = readFile(path)

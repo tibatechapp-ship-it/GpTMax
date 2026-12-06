@@ -74,6 +74,7 @@ class RunResumeStore(
      * file budget, resumability is dropped instead of crashing.
      */
     fun save(run: ResumableRun) {
+        val tmp = File(dir, "$FILE_NAME.tmp")
         runCatching {
             dir.mkdirs()
             val capped = run.copy(
@@ -93,13 +94,17 @@ class RunResumeStore(
                 clear()
                 return
             }
-            val tmp = File(dir, "$FILE_NAME.tmp")
             tmp.writeText(text, Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
                 tmp.delete()
                 clear()
             }
-        }.onFailure { runCatching { clear() } }
+        }.onFailure {
+            // 2026-12-06 review: a TRANSIENT save failure (disk full, IO
+            // hiccup) must NOT delete the previous good snapshot — the old
+            // file was never touched. Only the stage file is cleaned.
+            runCatching { tmp.delete() }
+        }
     }
 
     /** Returns the persisted run, or null when absent/corrupted. */

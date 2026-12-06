@@ -1,6 +1,7 @@
 package com.tibatech.gptmax.core.router
 
 import com.tibatech.gptmax.core.guardrails.InferenceSafety
+import kotlinx.coroutines.CancellationException
 
 /**
  * Routes every request according to the strategy matrix from the report:
@@ -54,10 +55,14 @@ class InferenceRouter(
      */
     suspend fun completeWithFallback(request: LlmRequest, kind: TaskKind): LlmResult {
         val primary = forTask(kind)
+        // CancellationException must propagate (structured concurrency):
+        // swallowing it converted a cancelled scope into a typed failure and
+        // kept the agent loop running on a dead scope — 2026-12-06 review.
         val first = runCatching { primary.complete(request) }
-            .getOrElse {
+            .getOrElse { e ->
+                if (e is CancellationException) throw e
                 return LlmResult(
-                    text = InferenceSafety.failure("${primary.source.name.lowercase()} call failed: ${it.message}"),
+                    text = InferenceSafety.failure("${primary.source.name.lowercase()} call failed: ${e.message}"),
                     source = primary.source,
                 )
             }
@@ -66,7 +71,10 @@ class InferenceRouter(
         val second = runCatching {
             val other = if (primary.source == Source.LOCAL) cloud else local
             other.complete(request)
-        }.getOrElse { return first }
+        }.getOrElse { e ->
+            if (e is CancellationException) throw e
+            return first
+        }
         return if (!InferenceSafety.isFailureText(second.text)) second else first
     }
 

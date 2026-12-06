@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Cloud
@@ -30,12 +32,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.tibatech.gptmax.core.router.Source
 
@@ -45,12 +47,18 @@ fun ChatScreen(viewModel: ChatViewModel = androidx.lifecycle.viewmodel.compose.v
     val streamText by viewModel.streamText.collectAsState()
     val streaming by viewModel.streaming.collectAsState()
     val badge by viewModel.badge.collectAsState()
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
     LaunchedEffect(messages.size, streamText.length) {
         val count = messages.size + if (streaming && streamText.isNotEmpty()) 1 else 0
-        if (count > 0) listState.animateScrollToItem(count - 1)
+        if (count > 0) {
+            // 2026-12-06 review: animateScrollToItem restarted the animation
+            // on EVERY streamed token (janky under fast streaming) — jump
+            // instantly while streaming, animate only on message arrival.
+            if (streaming) listState.scrollToItem(count - 1)
+            else listState.animateScrollToItem(count - 1)
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
@@ -64,9 +72,9 @@ fun ChatScreen(viewModel: ChatViewModel = androidx.lifecycle.viewmodel.compose.v
             if (messages.isEmpty() && !streaming) {
                 item {
                     Text(
-                        "GpTMax — Local-first AI coding studio.\n" +
-                            "Chat runs fully offline once a GGUF model is loaded (Models tab). " +
-                            "Cloud answers appear through your BYOK key when configured.",
+                        "GpTMax — استوديو برمجة ذكي يعمل محليًا على جهازك.\n" +
+                            "المحادثة تعمل دون إنترنت تمامًا بعد تحميل نموذج GGUF من تبويب «النماذج». " +
+                            "وتظهر إجابات السحابة عبر مفتاحك الخاص عند إعداده من الإعدادات.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -93,8 +101,16 @@ fun ChatScreen(viewModel: ChatViewModel = androidx.lifecycle.viewmodel.compose.v
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask GpTMax…") },
+                placeholder = { Text("اسأل GpTMax…") },
                 maxLines = 5,
+                singleLine = false,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = {
+                    if (streaming) viewModel.cancel() else {
+                        viewModel.send(input)
+                        input = ""
+                    }
+                }),
             )
             IconButton(
                 onClick = {
@@ -108,7 +124,7 @@ fun ChatScreen(viewModel: ChatViewModel = androidx.lifecycle.viewmodel.compose.v
             ) {
                 Icon(
                     imageVector = if (streaming) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                    contentDescription = if (streaming) "Stop" else "Send",
+                    contentDescription = if (streaming) "إيقاف" else "إرسال",
                 )
             }
         }
@@ -131,19 +147,18 @@ private fun MessageBubble(role: String, content: String, source: String = "", st
                 Text(
                     text = content,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = if (isUser) FontFamily.Default else FontFamily.Default,
                 )
             }
         }
         if (!isUser && (source.isNotEmpty() || streaming)) {
             Text(
                 text = when {
-                    source == Source.LOCAL.name -> "local engine"
-                    source == Source.CLOUD.name -> "cloud (BYOK)"
+                    source == Source.LOCAL.name -> "المحرك المحلي"
+                    source == Source.CLOUD.name -> "السحابة (مفتاحك الخاص)"
                     // Device report fix: the offline identity card answers
                     // "من انت" locally — give the bubble an honest label.
-                    source == "identity" -> "local identity card · بطاقة الهوية"
-                    streaming -> "streaming…"
+                    source == "identity" -> "بطاقة الهوية المحلية"
+                    streaming -> "جارٍ البث…"
                     else -> ""
                 },
                 style = MaterialTheme.typography.labelSmall,
@@ -170,9 +185,9 @@ private fun SourceBadge(source: Source?) {
         )
         Text(
             text = when (source) {
-                Source.CLOUD -> "cloud"
-                Source.LOCAL -> "local"
-                null -> "auto"
+                Source.CLOUD -> "سحابي"
+                Source.LOCAL -> "محلي"
+                null -> "تلقائي"
             },
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(start = 4.dp),

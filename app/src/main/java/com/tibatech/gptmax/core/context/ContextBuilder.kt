@@ -46,15 +46,20 @@ class ContextBuilder(private val workspace: WorkspaceOps) {
     ): String {
         var remaining = totalBudget
         val out = StringBuilder()
-        for (path in paths.take(8).distinct()) {
+        // 2026-12-06 review: distinct() BEFORE take(8) — a dup-heavy list
+        // wasted slots on repeated paths; and the header/separator bytes
+        // count against the budget, not just the payload slice.
+        for (path in paths.distinct().take(8)) {
             if (remaining <= MIN_SLICE) break
             if (SensitivePaths.isSensitive(path)) {
                 out.append("### ").append(path).append(" (blocked: sensitive path)\n\n")
+                remaining -= (path.length + 8 + " (blocked: sensitive path)".length)
                 continue
             }
             val content = workspace.read(path)
             if (content == null) {
                 out.append("### ").append(path).append(" (unreadable)\n\n")
+                remaining -= (path.length + 8 + " (unreadable)".length)
                 continue
             }
             val slice = minOf(maxChars, remaining, content.length)
@@ -62,7 +67,8 @@ class ContextBuilder(private val workspace: WorkspaceOps) {
                 .append(content, 0, slice)
             if (content.length > slice) out.append("\n…(truncated)")
             out.append("\n\n")
-            remaining -= slice
+            remaining -= slice + path.length + 8 +
+                (if (content.length > slice) "\n…(truncated)".length else 0)
         }
         return out.toString().trim()
     }

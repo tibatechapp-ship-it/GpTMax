@@ -58,8 +58,16 @@ object FormulaEvaluator {
     /**
      * Evaluates [input] or returns null when it is not a pure arithmetic
      * expression (used by solvers to probe candidate substrings).
+     *
+     * 2026-12-06 review: this entry point is PUBLIC with no length guard —
+     * a 100k-char "((((…" input recursed the parser until a
+     * StackOverflowError (an Error, NOT caught by the catch blocks below)
+     * killed the calling thread. Bounded input length + bounded paren
+     * nesting in [tokenize] keep the sandbox total; a StackOverflowError
+     * catch remains as a last-resort defense.
      */
     fun evalOrNull(input: String): Double? = try {
+        if (input.length > MAX_INPUT_CHARS) return null
         val tokens = tokenize(normalizeInput(input))
         val parser = Parser(tokens)
         val value = parser.parseExpression()
@@ -68,6 +76,8 @@ object FormulaEvaluator {
     } catch (_: EvalException) {
         null
     } catch (_: Exception) {
+        null
+    } catch (_: StackOverflowError) {
         null
     }
 
@@ -120,6 +130,9 @@ object FormulaEvaluator {
         val out = mutableListOf<Tok>()
         var i = 0
         val n = src.length
+        // 2026-12-06 review: nesting depth cap — every '(' costs ~6 parser
+        // recursion frames, so unbounded parens = unbounded stack use.
+        var depth = 0
         while (i < n) {
             val c = src[i]
             when {
@@ -149,8 +162,13 @@ object FormulaEvaluator {
                     out += Tok.Id(src.substring(i, j).lowercase(Locale.US))
                     i = j
                 }
-                c == '(' -> { out += Tok.LP; i++ }
-                c == ')' -> { out += Tok.RP; i++ }
+                c == '(' -> {
+                    if (++depth > MAX_PAREN_DEPTH) {
+                        throw EvalException("expression nesting too deep (max $MAX_PAREN_DEPTH)")
+                    }
+                    out += Tok.LP; i++
+                }
+                c == ')' -> { depth--; out += Tok.RP; i++ }
                 c == ',' -> { out += Tok.Comma; i++ }
                 c in "+-*/%^!" -> { out += Tok.Op(c); i++ }
                 else -> throw EvalException("unexpected character: $c")
@@ -405,4 +423,11 @@ object FormulaEvaluator {
     // SI speed of light and gravity, shared with PhysicsReference.
     const val PHYS_C = 299_792_458.0
     const val PHYS_G = 9.80665
+
+    /**
+     * Sandbox bounds (2026-12-06 review): a longer input or deeper nesting
+     * is simply "not an expression" — null, never a stack overflow.
+     */
+    const val MAX_INPUT_CHARS = 1000
+    const val MAX_PAREN_DEPTH = 64
 }

@@ -72,7 +72,15 @@ class Phase9TerminalExpansionTests {
         allowed("df -h")
         allowed("du -sh .")
         allowed("ps -A")
-        allowed("env")
+        // 2026-12-06 security review: `env` REMOVED from the allowlist —
+        // the validator only inspects argv[0], so `env sh -c <script>`
+        // smuggled a full shell (with ${IFS} word-splitting inside one
+        // token) past every path/substitution guard = sandbox escape.
+        denied("env")
+        denied("env sh -c id")
+        denied("env rm x")
+        denied("env toybox ls")
+        denied("env sh -c rm${'$'}{IFS}-rf${'$'}{IFS}/data")
         allowed("printenv PATH")
         allowed("id")
         allowed("groups")

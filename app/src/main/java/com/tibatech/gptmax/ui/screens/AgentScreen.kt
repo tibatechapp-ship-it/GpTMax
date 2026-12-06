@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.tibatech.gptmax.core.agent.AgentPhase
 import com.tibatech.gptmax.core.agent.AgentStep
@@ -57,7 +58,7 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
     val running by viewModel.running.collectAsState()
     val perf by viewModel.perf.collectAsState()
     val resumable by viewModel.resumable.collectAsState()
-    var goal by remember { mutableStateOf("") }
+    var goal by rememberSaveable { mutableStateOf("") }
     // Phase 8: the console auto-scrolls to the newest line as the agent works.
     val listState = rememberLazyListState()
 
@@ -75,7 +76,7 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                 value = goal,
                 onValueChange = { goal = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Describe a coding task…") },
+                placeholder = { Text("صِف مهمة برمجية للوكيل…") },
                 maxLines = 3,
             )
             Button(
@@ -86,12 +87,12 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                 enabled = phase == AgentPhase.IDLE || phase == AgentPhase.DONE ||
                     phase == AgentPhase.FAILED || phase == AgentPhase.PARTIAL ||
                     phase == AgentPhase.BLOCKED || phase == AgentPhase.VERIFY_FAILED,
-            ) { Text("Run") }
+            ) { Text("تشغيل") }
             // Review #5: a visible Stop control wired to per-request cancellation.
             OutlinedButton(
                 onClick = { viewModel.stop() },
                 enabled = running,
-            ) { Text("Stop") }
+            ) { Text("إيقاف") }
         }
 
         PhaseChip(phase)
@@ -100,7 +101,7 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
         if (perf.isNotEmpty()) {
             Text(
                 perf.takeLast(4).joinToString("  ·  "),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 14.dp),
@@ -134,13 +135,16 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.Pending, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    " Approval required — ${req.step.tool}",
+                                    " مطلوب موافقتك — ${req.step.tool}",
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                             }
                             Text(
                                 req.diffPreview,
-                                style = MaterialTheme.typography.bodySmall,
+                                // Terminal/code surfaces stay LTR under the RTL layout.
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = TextDirection.Ltr,
+                                ),
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
@@ -148,8 +152,8 @@ fun AgentScreen(viewModel: AgentViewModel = androidx.lifecycle.viewmodel.compose
                                     .padding(8.dp),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { viewModel.respond(true) }) { Text("Approve") }
-                                OutlinedButton(onClick = { viewModel.respond(false) }) { Text("Reject") }
+                                Button(onClick = { viewModel.respond(true) }) { Text("موافقة") }
+                                OutlinedButton(onClick = { viewModel.respond(false) }) { Text("رفض") }
                             }
                         }
                     }
@@ -192,27 +196,29 @@ private fun TerminalConsole(logs: List<String>) {
         ) {
             Text(
                 "gptmax@device:~/workspace $ agent --run",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF7EE787),
             )
             lines.forEach { line ->
                 val color = when {
-                    line.contains("failed", ignoreCase = true) ||
+                    line.contains("فشل") || line.contains("خطأ") ||
+                        line.contains("failed", ignoreCase = true) ||
                         line.contains("error", ignoreCase = true) ||
                         line.contains("cancelled", ignoreCase = true) ||
                         line.contains("rejected", ignoreCase = true) -> Color(0xFFFF7B72)
-                    line.contains("approval", ignoreCase = true) -> Color(0xFFE3B341)
-                    line.startsWith("perf:") || line.startsWith("plan via") ||
-                        line.startsWith("memory:") -> Color(0xFF8B949E)
-                    line.contains("resum", ignoreCase = true) ||
-                    line.contains("identity", ignoreCase = true) -> Color(0xFF79C0FF)
-                    line.contains("completed", ignoreCase = true) -> Color(0xFF7EE787)
+                    line.contains("موافقة") || line.contains("approval", ignoreCase = true) -> Color(0xFFE3B341)
+                    line.startsWith("الأداء:") || line.startsWith("perf:") || line.startsWith("الخطة عبر") ||
+                        line.startsWith("plan via") || line.startsWith("الذاكرة:") ||
+                        line.startsWith("memory:") || line.contains("تجاوزها") -> Color(0xFF8B949E)
+                    line.contains("استئناف") || line.contains("resum", ignoreCase = true) ||
+                    line.contains("بطاقة هوية") || line.contains("identity", ignoreCase = true) -> Color(0xFF79C0FF)
+                    line.contains("اكتمل") || line.contains("completed", ignoreCase = true) -> Color(0xFF7EE787)
                     else -> Color(0xFFC9D1D9)
                 }
                 Text(
                     "> $line",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                     fontFamily = FontFamily.Monospace,
                     color = color,
                 )
@@ -230,8 +236,8 @@ private fun ResumableRunCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Interrupted run found — " +
-                    "${snapshot.steps.count { it.status == "DONE" }}/${snapshot.steps.size} steps done",
+                "وجدتُ تشغيلًا متوقّفًا — " +
+                    "تمّ ${snapshot.steps.count { it.status == "DONE" }}/${snapshot.steps.size} خطوة",
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
@@ -241,8 +247,8 @@ private fun ResumableRunCard(
                 maxLines = 2,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onResume) { Text("Resume") }
-                OutlinedButton(onClick = onDiscard) { Text("Discard") }
+                Button(onClick = onResume) { Text("استئناف") }
+                OutlinedButton(onClick = onDiscard) { Text("تجاهل") }
             }
         }
     }
@@ -263,7 +269,7 @@ private fun PhaseChip(phase: AgentPhase) {
         else -> MaterialTheme.colorScheme.primary
     }
     Text(
-        text = "phase: ${phase.name.lowercase().replace('_', ' ')}",
+        text = "المرحلة: ${phase.name.lowercase().replace('_', ' ')}",
         style = MaterialTheme.typography.labelMedium,
         color = color,
         modifier = Modifier.padding(start = 14.dp),
@@ -311,7 +317,7 @@ private fun StepCard(step: AgentStep) {
                 if (step.result.isNotBlank()) {
                     Text(
                         step.result.take(160),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

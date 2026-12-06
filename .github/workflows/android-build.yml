@@ -252,8 +252,19 @@ jobs:
     needs: android
     timeout-minutes: 10
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # 2026-12-06 review: `gh run download` hits the Actions artifact API —
+    # a job-level permission block resets every other scope to none, so the
+    # missing `actions: read` made this job 403 on every push and the
+    # rolling `latest` release was never published.
     permissions:
       contents: write
+      actions: read
+    # Own non-cancelling group: the workflow-level group cancels in-progress
+    # runs, which could kill this job between two release steps and leave
+    # the permanent download URL missing.
+    concurrency:
+      group: publish-latest-release
+      cancel-in-progress: false
     steps:
       - name: Download debug APK artifact
         env:
@@ -290,11 +301,18 @@ jobs:
           انقطع الاتصال، والوكيل يعمل بذاكرة دائمة وتيرمينال مطور حقيقي.
 
           This build is rebuilt and republished automatically on every push
-          to `main`. It is the debug signing variant — install the NEW apk
-          over the old one; uninstall first only if the system refuses.
+          to `main`. It is the debug signing variant — each build is signed
+          with a FRESH runner-generated debug key, so Android refuses an
+          in-place upgrade: UNINSTALL the previous version first (this wipes
+          the app's local data — sessions, memory, downloaded models).
           EOF
+          # 2026-12-06 review: UPDATE IN PLACE instead of delete-then-create —
+          # a cancelled/failed run between the two steps used to leave the
+          # permanent `latest` URL pointing at nothing.
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release delete "$TAG" --yes --cleanup-tag || true
+            gh release upload "$TAG" apk/app-debug.apk --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
+          else
+            gh release create "$TAG" apk/app-debug.apk \
+              --title "$TITLE" --notes-file release-notes.md
           fi
-          gh release create "$TAG" apk/app-debug.apk \
-            --title "$TITLE" --notes-file release-notes.md

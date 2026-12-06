@@ -62,6 +62,11 @@ object ScienceSolvers {
     }
 
     private fun explicitFallback(query: String): Triple<Double, Double, Double>? {
+        // 2026-12-06 review: this fallback used to claim ANY text containing
+        // "x^2" — "what is the derivative of x^2" became "a=1,b=0,c=0 ⇒
+        // x = 0 (جذر مزدوج)" served as a SOLVED answer. An equation needs
+        // an '=' sign; prose with x^2 goes to the rules pipeline instead.
+        if ('=' !in query) return null
         val eq = query.split('=').firstOrNull() ?: return null
         val s = eq.replace("²", "^2").replace("X", "x").replace(" ", "")
             .replace("−", "-").replace("–", "-")
@@ -102,6 +107,9 @@ object ScienceSolvers {
     /** Quadratic solver: discriminant analysis + both roots, exact steps. */
     fun quadratic(query: String): String? {
         val (a, b, c) = parseQuadratic(query) ?: return null
+        // 2026-12-06 review: a = 0 is NOT a quadratic — the old code divided
+        // by zero and printed "x₁ = غير معرّف" as a solved answer.
+        if (a == 0.0) return null
         val d = b * b - 4 * a * c
         val header = "حل المعادلة التربيعية ax² + bx + c = 0 حيث a = ${fmt(a)}, b = ${fmt(b)}, c = ${fmt(c)}"
         val steps = mutableListOf(
@@ -158,6 +166,8 @@ object ScienceSolvers {
         val nums = numbers(query)
         if (nums.size < 2) return null
         val old = nums[0]; val new = nums[1]
+        // 2026-12-06 review: old = 0 divides by zero → "زيادة بنسبة ∞%".
+        if (old == 0.0) return null
         val change = (new - old) / old * 100.0
         return build(
             "نسبة التغير",
@@ -173,7 +183,9 @@ object ScienceSolvers {
 
     /** Temperature + prefix + energy conversions ("حوّل 25 سيليزي إلى كلفن"). */
     fun convert(query: String): String? {
-        val q = FormulaEvaluator.normalizeInput(query)
+        // 2026-12-06 review: lowercase so "1 eV to Joule" matches the "ev"
+        // pattern (the old code matched case-sensitively and missed it).
+        val q = FormulaEvaluator.normalizeInput(query).lowercase()
         if (!(q.contains("حول") || q.contains("حوّل") || q.contains("convert") || q.contains("كم يساوي") || q.contains("ساوي"))) return null
         val nums = numbers(query)
         if (nums.isEmpty()) return null
@@ -192,8 +204,8 @@ object ScienceSolvers {
             Conv(Regex("(?:الكترون فولت|الكترونفولت|ev).{0,15}(?:جول|joule)"), "eV ← جول", { it * 1.602176634e-19 }, "J"),
             Conv(Regex("(?:جول|joule).{0,15}(?:الكترون فولت|الكترونفولت|ev)"), "جول ← eV", { it / 1.602176634e-19 }, "eV"),
             Conv(Regex("(?:كيلومتر|كلم|km).{0,15}(?:متر)"), "كم ← متر", { it * 1000.0 }, "م"),
-            Conv(Regex("(?:ساعة|ساعه|ساعه|ساعة|hour).{0,15}(?:ثانية|ثانيه|sec)"), "ساعة ← ثانية", { it * 3600.0 }, "ث"),
-            Conv(Regex("(?:دقيقة|دقيقه|min).{0,15}(?:ثانية|ثانيه|sec)"), "دقيقة ← ثانية", { it * 60.0 }, "ث"),
+            Conv(Regex("(?:ساعات|ساعة|ساعه|hour).{0,15}(?:ثوان|ثانيه|ثانية|sec)"), "ساعة ← ثانية", { it * 3600.0 }, "ث"),
+            Conv(Regex("(?:دقائق|دقيقة|دقيقه|min).{0,15}(?:ثوان|ثانيه|ثانية|sec)"), "دقيقة ← ثانية", { it * 60.0 }, "ث"),
         )
         for (c in convs) {
             if (c.pattern.containsMatchIn(q)) {
@@ -373,7 +385,7 @@ object ScienceSolvers {
         if (!(q.contains("نصف العمر") || q.contains("نصف عمر") || q.contains("half life") || q.contains("half-life"))) return null
         val n0 = firstNum(query, "n0") ?: firstNum(query, "الكميه الاوليه") ?: firstNum(query, "الكمية الاولية") ?: firstNum(query, "n_0")
         val t = firstNum(query, "t") ?: firstNum(query, "الزمن") ?: firstNum(query, "بعد")
-        val th = firstNum(query, "th") ?: firstNum(query, "t1/2") ?: firstNum(query, "t1/2") ?: firstNum(query, "نصف العمر") ?: numbers(query).getOrNull(1)
+        val th = firstNum(query, "th") ?: firstNum(query, "t1/2") ?: firstNum(query, "نصف العمر") ?: numbers(query).getOrNull(1)
         if (n0 != null && t != null && th != null && th > 0) {
             val remaining = n0 * 0.5.pow(t / th)
             val periods = t / th
@@ -392,17 +404,19 @@ object ScienceSolvers {
     /** Coulomb force. */
     fun coulomb(query: String): String? {
         val q = RuleMatcher.normalize(query)
-        if (!(q.contains("كولوم") || q.contains("coulomb") || q.contains("كهرباييه") || q.contains("كهربيه") || q.contains("electric force"))) return null
+        if (!(q.contains("كولوم") || q.contains("coulomb") || q.contains("كهرباييه") || q.contains("كهربيه") || q.contains("كهربائيه") || q.contains("electric force"))) return null
         val q1 = firstNum(query, "q1") ?: firstNum(query, "شحنه") ?: firstNum(query, "شحنة") ?: numbers(query).getOrNull(0)
         val q2 = firstNum(query, "q2") ?: numbers(query).getOrNull(1)
         val r = firstNum(query, "r") ?: firstNum(query, "المسافه") ?: firstNum(query, "المسافة") ?: numbers(query).getOrNull(2)
         if (q1 != null && q2 != null && r != null && r > 0) {
-            val k = 8.99e9
+            // 2026-12-06 review: full CODATA k = 1/(4πε₀) — the old 3-s.f.
+            // 8.99e9 was 10× coarser than the module's own constant policy.
+            val k = 8.9875517873681764e9
             val f = k * q1 * q2 / (r * r)
             return build(
                 "قانون كولوم",
                 listOf(
-                    "القاعدة: F = k q₁ q₂ ÷ r² حيث k = 8.99×10⁹ N·m²/C²",
+                    "القاعدة: F = k q₁ q₂ ÷ r² حيث k = 8.9875517873681764×10⁹ N·m²/C²",
                     "F = (${fmt(k)} × ${fmt(q1)} × ${fmt(q2)}) ÷ (${fmt(r)})²",
                 ),
                 "F = ${fmt(f)} نيوتن",
@@ -419,7 +433,7 @@ object ScienceSolvers {
         if (!(q.contains("موجي") || q.contains("موجه") || q.contains("تردد") || q.contains("wavelength") || q.contains("frequency") || q.contains("wave"))) return null
         val v = firstNum(query, "v") ?: firstNum(query, "السرعه") ?: firstNum(query, "السرعة")
         val f = firstNum(query, "f") ?: firstNum(query, "التردد")
-        val wl = firstNum(query, "lambda") ?: firstNum(query, "الطول الموجي") ?: firstNum(query, "الطول الموجي") ?: firstNum(query, "لامدا")
+        val wl = firstNum(query, "lambda") ?: firstNum(query, "الطول الموجي") ?: firstNum(query, "لامدا")
         val steps = mutableListOf("القاعدة: v = f × λ")
         return when {
             f != null && wl != null -> {
@@ -443,13 +457,33 @@ object ScienceSolvers {
         val q = RuleMatcher.normalize(query)
         val nums = numbers(query)
         return when {
-            (q.contains("القوه") || q.contains("القوة") || q.contains("f=ma") || q.contains("force")) && q.contains("تسارع") && nums.size >= 2 -> {
-                val m = nums[0]; val a = nums[1]
-                build(
-                    "قانون نيوتن الثاني F = m a",
-                    listOf("F = ${fmt(m)} × ${fmt(a)}"),
-                    "F = ${fmt(m * a)} نيوتن",
-                )
+            // 2026-12-06 review: the bare forms (قوه/قوة) subsume the
+            // definite-article variants and now match "تحت قوة 10" too —
+            // the old gate silently declined natural phrasings.
+            (q.contains("قوه") || q.contains("قوة") || q.contains("f=ma") || q.contains("force")) && q.contains("تسارع") && nums.size >= 2 -> {
+                // 2026-12-06 review: positional numbers() swapped operands —
+                // "احسب تسارع جسم كتلته 2 تحت قوة 10" multiplied the GIVEN
+                // force and answered "F = 20 نيوتن". Keyed values first;
+                // without an explicit a= the ASKED-FOR quantity is the
+                // acceleration: a = F ÷ m, not F = m × a.
+                val m = firstNum(query, "m") ?: firstNum(query, "كتله") ?: firstNum(query, "كتلة") ?: nums.getOrNull(0)
+                val aKey = firstNum(query, "a")
+                if (m != null && m != 0.0 && aKey != null) {
+                    build(
+                        "قانون نيوتن الثاني F = m a",
+                        listOf("F = ${fmt(m)} × ${fmt(aKey)}"),
+                        "F = ${fmt(m * aKey)} نيوتن",
+                    )
+                } else if (m != null && m != 0.0) {
+                    val f = firstNum(query, "f") ?: firstNum(query, "قوه") ?: firstNum(query, "قوة") ?: nums.getOrNull(1)
+                    build(
+                        "قانون نيوتن الثاني F = m a",
+                        listOf("a = F ÷ m = ${fmt(f)} ÷ ${fmt(m)}"),
+                        "a = ${fmt(f / m)} م/ث²",
+                    )
+                } else {
+                    null
+                }
             }
             (q.contains("حركيه") || q.contains("kinetic")) && nums.size >= 2 -> {
                 val m = nums[0]; val v = nums[1]

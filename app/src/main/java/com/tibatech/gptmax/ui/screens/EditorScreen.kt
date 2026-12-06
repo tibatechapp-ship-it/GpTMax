@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
@@ -20,8 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -41,8 +45,8 @@ fun EditorScreen(viewModel: EditorViewModel = androidx.lifecycle.viewmodel.compo
         if (!hasRoot) {
             Card(modifier = Modifier.padding(12.dp).fillMaxWidth()) {
                 Text(
-                    "No workspace yet.\nOpen Settings → Workspace and grant access to a project " +
-                        "folder. The agent and the editor operate inside that folder only.",
+                    "لا توجد مساحة عمل بعد.\nافتح الإعدادات ← مساحة العمل وامنح التطبيق الوصول إلى مجلد " +
+                        "مشروعك. يعمل الوكيل والمحرّر داخل ذلك المجلد فقط.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(12.dp),
                 )
@@ -55,16 +59,22 @@ fun EditorScreen(viewModel: EditorViewModel = androidx.lifecycle.viewmodel.compo
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             Text(
-                text = openFile.ifBlank { "no file open" },
-                style = MaterialTheme.typography.labelLarge,
+                text = openFile.ifBlank { "لا يوجد ملف مفتوح" },
+                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier.weight(1f),
             )
             if (openFile.isNotBlank()) {
                 if (saving) {
-                    CircularProgressIndicator(modifier = Modifier.padding(6.dp).height(24.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .height(24.dp)
+                            // Screen-reader label: the spinner carries no text.
+                            .semantics { contentDescription = "جارٍ الحفظ" },
+                    )
                 }
                 Button(onClick = { viewModel.save() }, enabled = dirty && !saving) {
-                    Text(if (dirty) "Save" else "Saved")
+                    Text(if (dirty) "حفظ" else "محفوظ")
                 }
             }
         }
@@ -80,7 +90,7 @@ fun EditorScreen(viewModel: EditorViewModel = androidx.lifecycle.viewmodel.compo
                 onClick = { viewModel.dismissSaveError() },
             ) {
                 Text(
-                    "SAVE FAILED: $saveError (tap to dismiss)",
+                    "فشل الحفظ: $saveError (اضغط للإخفاء)",
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(10.dp),
@@ -99,7 +109,7 @@ fun EditorScreen(viewModel: EditorViewModel = androidx.lifecycle.viewmodel.compo
                     Card(onClick = { viewModel.open(f.path) }, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             f.path,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier.padding(10.dp),
                         )
@@ -114,14 +124,21 @@ fun EditorScreen(viewModel: EditorViewModel = androidx.lifecycle.viewmodel.compo
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(8.dp),
-                textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                // Code editor surface: monospace + LTR even under the RTL layout.
+                textStyle = TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    textDirection = TextDirection.Ltr,
+                ),
             )
-            Button(
-                onClick = {
-                    viewModel.openFile.value = ""
-                },
+            // 2026-12-06 review: closing a DIRTY file used to silently discard
+            // the edits — the button is disabled until the user saves (or the
+            // file is unchanged), which the "حفظ" state above makes clear.
+            OutlinedButton(
+                onClick = { viewModel.closeFile() },
+                enabled = !dirty && !saving,
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
-            ) { Text("Close file") }
+            ) { Text("إغلاق الملف") }
         }
     }
 }

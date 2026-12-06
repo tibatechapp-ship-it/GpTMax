@@ -54,7 +54,7 @@ GpTMax runs an AI coding studio entirely on your Android phone: on-device GGUF i
 
 **لا تملك بيئة محلية؟** ادفع إلى GitHub — العملاء المدمجة (`.github/workflows/android-build.yml`) تُورّد llama.cpp، وتبني APK وتخزّنه كـ artifact قابل للتنزيل على كل دفعة.
 
-ملاحظة: `gradle/wrapper/gradle-wrapper.jar` غير مُتعقّب في المستودع. عند الاستنساخ شغّل `gradle wrapper --gradle-version 8.11.1` مرة واحدة أو دع Android Studio يولّده؛ CI غير متأثر لأنه يثبّت Gradle مباشرة.
+ملاحظة: `gradle/wrapper/gradle-wrapper.jar` مُتعقّب في المستودع (صُحّح هذا السطر في مراجعة 2026-12-06)؛ الاستنساخ يعمل مباشرة عبر `./gradlew`.
 
 ### فهرس الوثائق
 
@@ -131,7 +131,7 @@ Full assessment: [docs/PLATFORM-READINESS.md](docs/PLATFORM-READINESS.md).
 
 No local toolchain? Push to GitHub — the bundled workflow (`.github/workflows/android-build.yml`) vendors llama.cpp, builds the APK and uploads it as a downloadable artifact on every push.
 
-Note: `gradle/wrapper/gradle-wrapper.jar` is intentionally not tracked. After cloning, run `gradle wrapper --gradle-version 8.11.1` once (or let Android Studio generate it); CI is unaffected because it installs Gradle directly.
+Note: `gradle/wrapper/gradle-wrapper.jar` IS tracked (2026-12-06 review corrected this line); cloning works out of the box with `./gradlew`.
 
 ### Documentation index
 

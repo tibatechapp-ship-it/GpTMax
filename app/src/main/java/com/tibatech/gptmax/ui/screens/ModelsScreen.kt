@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.tibatech.gptmax.data.repo.DownloadState
 import java.util.Locale
@@ -44,13 +45,15 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (engineLoaded) "Engine: loaded" else "Engine: not loaded",
+                        if (engineLoaded) "المحرك: محمّل" else "المحرك: غير محمّل",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (loadedModel.isNotBlank()) {
                         Text(
                             loadedModel.substringAfterLast('/'),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDirection = TextDirection.Ltr,
+                            ),
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -60,13 +63,13 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                     }
                     when (val status = benchmarkStatus) {
                         is ModelBenchmarkStatus.Running -> Text(
-                            "Automatic model check: ${status.completed}/${status.total}",
+                            "الفحص الآلي للنموذج: ${status.completed}/${status.total}",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         is ModelBenchmarkStatus.Completed -> {
                             Text(
-                                "Local smoke check: ${status.report.passed}/${status.report.total} passed. " +
-                                    "This measures the model; it does not train or change its weights.",
+                                "الفحص المحلي: نجح ${status.report.passed}/${status.report.total}. " +
+                                    "هذا يقيس قدرات النموذج فقط ولا يدرّبه ولا يغيّر أوزانه.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (status.report.passed == status.report.total) {
                                     MaterialTheme.colorScheme.primary
@@ -76,21 +79,21 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                             )
                             if (status.report.failedCaseIds.isNotEmpty()) {
                                 Text(
-                                    "Needs review: ${status.report.failedCaseIds.joinToString()}",
+                                    "حالات للمراجعة: ${status.report.failedCaseIds.joinToString()}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
                         }
                         is ModelBenchmarkStatus.Failed -> Text(
-                            "Model check failed: ${status.message}",
+                            "فشل فحص النموذج: ${status.message}",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         ModelBenchmarkStatus.Idle -> Unit
                     }
                     if (engineLoaded) {
-                        OutlinedButton(onClick = { viewModel.unload() }) { Text("Unload engine") }
+                        OutlinedButton(onClick = { viewModel.unload() }) { Text("إلغاء تحميل المحرك") }
                     }
                 }
             }
@@ -98,7 +101,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
 
         // ---- installed ----------------------------------------------------------
         if (installed.isNotEmpty()) {
-            item { SectionTitle("Installed GGUF files") }
+            item { SectionTitle("ملفات GGUF المثبّتة") }
             items(installed.size) { i ->
                 val file = installed[i]
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -108,7 +111,11 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(file.name, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                            Text(
+                                file.name,
+                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                                fontFamily = FontFamily.Monospace,
+                            )
                             Text(
                                 formatGb(file.length()),
                                 style = MaterialTheme.typography.labelSmall,
@@ -116,16 +123,16 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                             )
                         }
                         if (!engineLoaded) {
-                            Button(onClick = { viewModel.load(file) }) { Text("Load") }
+                            Button(onClick = { viewModel.load(file) }) { Text("تحميل") }
                         }
-                        OutlinedButton(onClick = { viewModel.delete(file) }) { Text("Del") }
+                        OutlinedButton(onClick = { viewModel.delete(file) }) { Text("حذف") }
                     }
                 }
             }
         }
 
         // ---- catalog ------------------------------------------------------------
-        item { SectionTitle("Catalog — Qwen2.5-Coder / SmolLM2 (Q4_K_M)") }
+        item { SectionTitle("كتالوج النماذج — Qwen2.5-Coder / MiniCPM5 / SmolLM2 (Q4_K_M)") }
         items(viewModel.catalog.size) { i ->
             val entry = viewModel.catalog[i]
             val state = downloads[entry.id]
@@ -135,7 +142,7 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(entry.displayName, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "${entry.role} · ≈${formatGb(entry.sizeBytes)} · needs ${entry.minRamGb}GB+ RAM",
+                        "${entry.role} · ≈${formatGb(entry.sizeBytes)} · يحتاج ${entry.minRamGb} جيجابايت RAM أو أكثر",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -149,6 +156,10 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                                 "${formatGb(state.bytes)} / ${formatGb(state.total)}",
                                 style = MaterialTheme.typography.labelSmall,
                             )
+                            // 2026-12-06 review: a multi-GB transfer is cancellable.
+                            OutlinedButton(onClick = { viewModel.cancelDownload(entry.id) }) {
+                                Text("إلغاء التنزيل")
+                            }
                         }
                         // 2026-12-05 resumable download: the connection cut —
                         // the partial file is kept and the transfer continues
@@ -159,27 +170,30 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
-                                "connection lost — resuming from " +
+                                "انقطع الاتصال — يستأنف من " +
                                     "${formatGb(state.bytes)} / ${formatGb(state.total)} " +
-                                    "(attempt ${state.attempt + 1})",
+                                    "(المحاولة ${state.attempt + 1})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                             )
+                            OutlinedButton(onClick = { viewModel.cancelDownload(entry.id) }) {
+                                Text("إلغاء التنزيل")
+                            }
                         }
                         is DownloadState.Error -> Text(
-                            "download failed: ${state.message} " +
-                                "(the partial file is kept — pressing Download resumes, it does not restart)",
+                            "فشل التنزيل: ${state.message} " +
+                                "(الملف الجزئي محفوظ — الضغط على «تنزيل» يستأنف ولا يعيد من الصفر)",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelSmall,
                         )
                         else -> {
                             if (!isInstalled) {
                                 Button(onClick = { viewModel.download(entry) }) {
-                                    Text("Download")
+                                    Text("تنزيل")
                                 }
                             } else {
                                 Text(
-                                    "installed",
+                                    "مثبّت",
                                     color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.labelSmall,
                                 )
@@ -192,10 +206,10 @@ fun ModelsScreen(viewModel: ModelsViewModel = androidx.lifecycle.viewmodel.compo
 
         item {
             Text(
-                "Beyond ~8GB RAM: route plan/validate tasks to your BYOK cloud key " +
-                    "(Settings) — GLM Coding Plan, DeepSeek, OpenRouter or an Ollama PC on LAN. " +
-                    "Agentic-scale models such as Qwen3-Coder-30B-A3B (MoE, 3.3B active) run on " +
-                    "that tier, not on the phone itself.",
+                "للأجهزة الأكبر من 8 جيجابايت ذاكرة: وجّه مهام التخطيط والتحقق إلى مفتاحك السحابي " +
+                    "(الإعدادات) — GLM Coding Plan أو DeepSeek أو OpenRouter أو Ollama على حاسوبك في الشبكة المحلية. " +
+                    "النماذج الوكيلية الكبيرة مثل Qwen3-Coder-30B-A3B (MoE، 3.3B نشطة) تعمل في تلك الفئة " +
+                    "وليس على الهاتف نفسه.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

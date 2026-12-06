@@ -25,13 +25,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.tibatech.gptmax.core.router.ProviderConfig
 
@@ -40,15 +41,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
     val state by viewModel.state.collectAsState()
     val presets = viewModel.presets
 
-    var name by remember { mutableStateOf("") }
-    var baseUrl by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
-    var model by remember { mutableStateOf("") }
-    var nCtx by remember { mutableStateOf("4096") }
-    var nThreads by remember { mutableStateOf("4") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var baseUrl by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var model by rememberSaveable { mutableStateOf("") }
+    var nCtx by rememberSaveable { mutableStateOf("4096") }
+    var nThreads by rememberSaveable { mutableStateOf("4") }
 
-    LaunchedEffect(state) {
-        state?.let { s ->
+    // 2026-12-06 review: the old `LaunchedEffect(state)` re-seeded ALL form
+    // fields (including the typed API key) on EVERY settings emission —
+    // toggling a Routing switch mid-edit WIPED unsaved BYOK changes.
+    // The form is seeded ONCE per composition lifetime with the first
+    // non-null snapshot; user-typed values are never overwritten.
+    val seededOnce = rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state != null) {
+        val s = state ?: return@LaunchedEffect
+        if (!seededOnce.value) {
+            seededOnce.value = true
             name = s.provider.name
             baseUrl = s.provider.baseUrl
             apiKey = s.provider.apiKey
@@ -75,21 +84,21 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
         // ---- workspace ---------------------------------------------------------
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Workspace", style = MaterialTheme.typography.titleMedium)
+                Text("مساحة العمل", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Grant access to a project folder (SAF). Agent tools and the editor " +
-                        "operate only inside it.",
+                    "امنح التطبيق الوصول إلى مجلد مشروعك (SAF). تعمل أدوات الوكيل " +
+                        "والمحرّر داخل ذلك المجلد فقط.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = { treePicker.launch(null) }) { Text("Choose folder…") }
+                OutlinedButton(onClick = { treePicker.launch(null) }) { Text("اختيار مجلد…") }
             }
         }
 
         // ---- BYOK cloud bridge ---------------------------------------------------
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Cloud bridge — BYOK", style = MaterialTheme.typography.titleMedium)
+                Text("جسر السحابة — مفتاحك الخاص", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     presets.forEach { preset ->
                         OutlinedButton(
@@ -104,19 +113,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Provider name") },
+                    label = { Text("اسم المزوّد") },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Base URL (OpenAI-compatible)") },
+                    label = { Text("العنوان الأساسي (متوافق مع OpenAI)") },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
-                    label = { Text("API key (stays on device)") },
+                    label = { Text("مفتاح API (يبقى على جهازك ومشفّر)") },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -124,37 +134,38 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
                 OutlinedTextField(
                     value = model,
                     onValueChange = { model = it },
-                    label = { Text("Model id") },
+                    label = { Text("معرّف النموذج") },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
                     onClick = {
                         viewModel.saveProvider(
                             ProviderConfig(
-                                name = name.ifBlank { "Custom" },
+                                name = name.ifBlank { "مزوّد مخصص" },
                                 baseUrl = baseUrl.trim(),
                                 apiKey = apiKey.trim(),
                                 model = model.trim(),
                             ),
                         )
                     },
-                ) { Text("Save provider") }
+                ) { Text("حفظ المزوّد") }
             }
         }
 
         // ---- routing switches ------------------------------------------------------
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Routing", style = MaterialTheme.typography.titleMedium)
+                Text("التوجيه", style = MaterialTheme.typography.titleMedium)
                 SwitchRow(
-                    title = "Cloud-first planning & validation",
-                    subtitle = "Plan/validate steps use the BYOK provider; chat stays local.",
+                    title = "التخطيط والتحقق سحابيًا أولًا",
+                    subtitle = "خطوات التخطيط/التحقق تستخدم مزوّدك السحابي؛ والمحادثة تبقى محلية.",
                     checked = state?.cloudFirst ?: false,
                     onChange = viewModel::setCloudFirst,
                 )
                 SwitchRow(
-                    title = "Auto-approve file writes",
-                    subtitle = "Off (recommended): every write/delete waits for your approval.",
+                    title = "موافقة تلقائية على تعديل الملفات",
+                    subtitle = "مغلق (موصى به): كل كتابة/حذف تنتظر موافقتك أولًا.",
                     checked = state?.autoApproveWrites ?: false,
                     onChange = viewModel::setAutoApprove,
                 )
@@ -164,18 +175,20 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
         // ---- engine tuning -----------------------------------------------------------
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Local engine", style = MaterialTheme.typography.titleMedium)
+                Text("المحرك المحلي", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = nCtx,
                         onValueChange = { nCtx = it.filter { c -> c.isDigit() } },
-                        label = { Text("Context") },
+                        label = { Text("سياق النموذج") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.width(140.dp),
                     )
                     OutlinedTextField(
                         value = nThreads,
                         onValueChange = { nThreads = it.filter { c -> c.isDigit() } },
-                        label = { Text("Threads") },
+                        label = { Text("خيوط المعالجة") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.width(140.dp),
                     )
                 }
@@ -185,7 +198,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = androidx.lifecycle.viewmodel.c
                         val thr = nThreads.toIntOrNull()?.coerceIn(1, 12) ?: 4
                         viewModel.setEngineTuning(ctx, thr)
                     },
-                ) { Text("Apply") }
+                ) { Text("تطبيق") }
             }
         }
     }

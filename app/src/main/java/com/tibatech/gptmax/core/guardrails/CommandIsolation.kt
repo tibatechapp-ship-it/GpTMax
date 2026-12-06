@@ -53,8 +53,12 @@ object CommandIsolation {
         // — workspace listing & navigation —
         "ls", "pwd", "find", "stat", "du", "df", "file", "which",
         // — identity / device diagnostics (bare env: PATH+HOME only) —
+        // 2026-12-06 security review: "env" was REMOVED — the validator only
+        // checks argv[0], and `env sh -c <script>` (with \${IFS} word-splitting
+        // inside the single token) smuggled a full shell past every path and
+        // substitution guard = sandbox escape. `printenv` covers inspection.
         "whoami", "id", "groups", "hostname", "uname", "nproc", "uptime",
-        "free", "env", "printenv", "ps", "date",
+        "free", "printenv", "ps", "date",
         // — reading text —
         "cat", "head", "tail", "nl", "tac", "rev", "fold", "fmt", "expand",
         "paste", "strings", "od", "xxd", "base64", "iconv", "wc",
@@ -140,6 +144,12 @@ object CommandIsolation {
             if (FORBIDDEN_CHARS.any { it in token }) {
                 return Verdict.Denied("forbidden character in argument")
             }
+            // Phase 9 rule A17: commands run WITHOUT a shell, so a quoted
+            // argument reaches toybox literally — "sed -n '1,30p' f" would
+            // make toybox parse '1,30p' as a range including the quotes.
+            // Strip surrounding quotes for the PATH RULES only (the raw
+            // token is still what gets executed as argv).
+            val bare = token.removeSurrounding("'").removeSurrounding("\"")
             // NOTE: backslashes in ARGUMENTS are inert by construction —
             // argv is executed directly with no shell, so '\\' is a literal
             // filename character with no escape or separator semantics
@@ -154,16 +164,16 @@ object CommandIsolation {
             //     literal '..' segment is the accepted false positive);
             //   - long flags carrying paths ('--output=/etc/x') die here
             //     even when the binary itself has no dedicated guard.
-            if (token.startsWith('/')) {
+            if (bare.startsWith('/')) {
                 return Verdict.Denied("absolute paths are not allowed — use a path relative to the workspace snapshot")
             }
-            if (token.startsWith('~')) {
+            if (bare.startsWith('~')) {
                 return Verdict.Denied("'~' paths are not allowed — use a path relative to the workspace snapshot")
             }
-            if (token.startsWith("--") && token.contains('/')) {
+            if (bare.startsWith("--") && bare.contains('/')) {
                 return Verdict.Denied("flags cannot carry paths ('$token') — pass the path as an argument")
             }
-            if (token.split('/').any { it == ".." }) {
+            if (bare.split('/').any { it == ".." }) {
                 return Verdict.Denied("parent traversal ('..') is not allowed — paths are relative to the workspace snapshot")
             }
         }

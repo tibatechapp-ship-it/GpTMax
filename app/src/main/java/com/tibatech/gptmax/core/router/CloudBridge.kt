@@ -61,7 +61,14 @@ class CloudBridge(
                     source = Source.CLOUD,
                 )
             }
-            val endpoint = InferenceSafety.validateEndpoint(config.baseUrl, config.allowMissingKey)
+            // 2026-12-06 review: allowMissingKey must NOT punch through the
+            // https guard when the user has ACTUALLY TYPED a key (e.g. picked
+            // the key-less Ollama preset and then added a secret) — a secret
+            // over cleartext http is a key leak, never an accepted trade.
+            val endpoint = InferenceSafety.validateEndpoint(
+                config.baseUrl,
+                config.allowMissingKey && config.apiKey.isBlank(),
+            )
             if (endpoint != null) {
                 return@withContext LlmResult(
                     text = InferenceSafety.failure(endpoint),
@@ -89,18 +96,34 @@ class CloudBridge(
                 }))
             }
 
+            val bodyJson = body.toString()
+            if (InferenceSafety.promptTooLarge(bodyJson)) {
+                return@withContext LlmResult(
+                    text = InferenceSafety.failure(
+                        "cloud request too large (${bodyJson.length} chars) — " +
+                            "trim the workspace context",
+                    ),
+                    source = Source.CLOUD,
+                )
+            }
+
             val httpRequest = Request.Builder()
                 .url(config.baseUrl.trimEnd('/') + "/chat/completions")
                 .header("Authorization", "Bearer ${config.apiKey}")
                 .header("Accept", "text/event-stream")
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .post(bodyJson.toRequestBody("application/json".toMediaType()))
                 .build()
 
             val sb = StringBuilder()
             client.newCall(httpRequest).execute().use { response ->
                 if (!response.isSuccessful) {
+                    // Bounded error-body read: a hostile/erroring endpoint can
+                    // stream gigabytes before we cap it — peekBody reads at
+                    // most 64 KB and never buffers the whole body.
                     val err = InferenceSafety.sanitize(
-                        response.body?.string().orEmpty(),
+                        runCatching {
+                            response.peekBody(MAX_ERROR_BODY_BYTES).string()
+                        }.getOrDefault(""),
                         MAX_ERROR_CHARS,
                     )
                     return@withContext LlmResult(
@@ -135,8 +158,14 @@ class CloudBridge(
                             }
                             if (sb.length >= InferenceSafety.MAX_OUTPUT_CHARS && !capped) {
                                 capped = true
-                                val marker = "[output truncated at " +
-                                    InferenceSafety.MAX_OUTPUT_CHARS + " chars]"
+                                // 2026-12-06 review: this is a LEGITIMATE cap
+                                // marker, not a failure — it must NOT collide
+                                // with the legacy failure sentinels (the old
+                                // "[output truncated …" text made the router
+                                // re-send the whole request to the other
+                                // provider). Deliberately unbracketed.
+                                val marker = "…(output truncated at " +
+                                    InferenceSafety.MAX_OUTPUT_CHARS + " chars)"
                                 sb.append('\n').append(marker)
                                 onDelta("\n$marker")
                                 break
@@ -200,6 +229,7 @@ class CloudBridge(
         const val STREAM_DEADLINE_MINUTES = 6L
         const val STREAM_DEADLINE_NANOS = STREAM_DEADLINE_MINUTES * 60 * 1_000_000_000L
         const val MAX_ERROR_CHARS = 400
+        const val MAX_ERROR_BODY_BYTES = 64_000L
     }
 }
 

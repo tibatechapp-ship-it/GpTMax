@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  2026-12-06 review: targetSdk 28+ blocks cleartext http:// by default, which
+  made the advertised "Ollama on PC (LAN)" preset (http://192.168.1.10:11434)
+  dead on every modern device — OkHttp threw CleartextNotPermittedException
+  before the request ever left the phone.
+
+  Cleartext is enabled platform-wide ONLY because:
+  - the LAN bridge carries NO secret (Settings/CloudBridge + InferenceSafety
+    refuse http:// the moment an API key is configured — enforced in code);
+  - arbitrary user IPs cannot be enumerated in this XML, so a per-domain
+    allowlist is impossible for an on-prem bridge;
+  - model downloads and every real BYOK provider remain https:// (enforced
+    by InferenceSafety.validateEndpoint and ModelRepository).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

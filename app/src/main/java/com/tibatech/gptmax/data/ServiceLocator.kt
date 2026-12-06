@@ -17,9 +17,6 @@ import com.tibatech.gptmax.data.repo.ModelRepository
 import com.tibatech.gptmax.data.repo.WorkspaceRepository
 import com.tibatech.gptmax.data.settings.SettingsStore
 import java.io.File
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 /**
  * Minimal service locator — no DI framework by design, so the whole project
@@ -30,8 +27,6 @@ object ServiceLocator {
     lateinit var applicationContext: Context
         private set
 
-    lateinit var scope: CoroutineScope
-        private set
     lateinit var settings: SettingsStore
         private set
     lateinit var database: AppDatabase
@@ -63,7 +58,6 @@ object ServiceLocator {
 
     fun init(context: Context) {
         applicationContext = context.applicationContext
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         settings = SettingsStore(context.applicationContext)
         database = AppDatabase.build(context.applicationContext)
         workspace = WorkspaceRepository(context.applicationContext)
@@ -96,8 +90,13 @@ object ServiceLocator {
                 // journal is DURABLE and process-death-safe — full byte
                 // copies on disk let a resumed run verify what already
                 // landed and roll back byte-exact at any later time.
+                // 2026-12-06 review: capacity must cover a full MAX_STEPS=24
+                // plan (all-write steps) plus carry-over — at 20 entries a
+                // long plan silently evicted the journal entries a resumed
+                // run needs to verify, defeating the no-duplicate-write rule.
                 journal = WriteJournal(
                     File(context.applicationContext.filesDir, "agent-journal"),
+                    maxEntries = 48,
                 ),
                 monitor = performance,
                 commandContext = context.applicationContext,

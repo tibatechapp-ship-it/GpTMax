@@ -34,13 +34,18 @@ object InferenceSafety {
     /**
      * Failure sentinels shipped before phase 2. They stay recognized so a
      * mixed old/new deployment still routes errors correctly.
+     *
+     * 2026-12-06 review: "[output truncated" is NO LONGER a failure marker —
+     * the cap marker is a legitimate, successful completion (the cloud bridge
+     * now emits an unbracketed "…(output truncated at N chars)"). Keeping the
+     * bracketed form here made every capped answer double-bill the fallback
+     * provider and get labelled a failure.
      */
     private val LEGACY_FAILURE_MARKERS = listOf(
         "[local engine not loaded",
         "[cloud bridge not configured",
         "[cloud error",
         "[error]",
-        "[output truncated",
     )
 
     /** Builds the canonical failure text for a client-produced error. */

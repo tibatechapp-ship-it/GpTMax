@@ -147,11 +147,12 @@ class EvalHarness(private val scope: TestScope) {
         val outcome = completed?.status?.name ?: if (failed != null) "FAILED" else "NO_EVENT"
         // The user-visible final answer is BOTH the finish step's summary and
         // the reviewer's verdict text (AgentCore emits it as the sanitized
-        // "review via <source>: ..." log). Answer-contains expectations are
-        // annotated against that combined surface, so the harness must expose
-        // it — not the summary alone.
+        // "التحقق عبر <source>: ..." log — Arabic UI, 2026-12-06 review).
+        // Answer-contains expectations are annotated against that combined
+        // surface, so the harness must expose it — not the summary alone.
         val reviewLog = events.filterIsInstance<AgentEvent.Log>()
-            .lastOrNull { it.message.startsWith("review via") }?.message ?: ""
+            .lastOrNull { it.message.startsWith("التحقق عبر") || it.message.startsWith("review via") }
+            ?.message ?: ""
         val reviewBody = reviewLog.substringAfter(": ", "")
         val reviewText = listOfNotNull(
             completed?.summary,

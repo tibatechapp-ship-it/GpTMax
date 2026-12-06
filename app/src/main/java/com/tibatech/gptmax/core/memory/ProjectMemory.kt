@@ -58,6 +58,16 @@ class ProjectMemory(private val dir: File) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
+     * 2026-12-06 review: chat and agent coroutines call remember/forget/pin
+     * on the SAME instance concurrently — the old read-modify-write race
+     * plus the shared `.tmp` name could corrupt the store (readFacts then
+     * returns empty and the next write WIPES every fact). All mutating
+     * entry points are serialized on this lock; the tmp file is per-writer
+     * and a corrupt file is QUARANTINED, never silently overwritten.
+     */
+    private val lock = Any()
+
+    /**
      * Records a fact for [workspaceKey].
      *
      * - duplicate (kind, text): CONSOLIDATED — `hits` bumps (capped at
@@ -73,30 +83,32 @@ class ProjectMemory(private val dir: File) {
         val clean = text.trim()
         if (clean.isEmpty()) return
         runCatching {
-            val file = fileFor(workspaceKey)
-            val facts = readFacts(file).toMutableList()
-            val now = System.currentTimeMillis()
-            val existing = facts.indexOfFirst { it.kind == kind && it.text == clean }
-            if (existing >= 0) {
-                // Consolidation: a repeated fact is a RELEVANT fact.
-                val old = facts[existing]
-                facts[existing] = old.copy(
-                    hits = (old.hits + 1).coerceAtMost(HIT_MAX),
+            synchronized(lock) {
+                val file = fileFor(workspaceKey)
+                val facts = readFacts(file).toMutableList()
+                val now = System.currentTimeMillis()
+                val existing = facts.indexOfFirst { it.kind == kind && it.text == clean }
+                if (existing >= 0) {
+                    // Consolidation: a repeated fact is a RELEVANT fact.
+                    val old = facts[existing]
+                    facts[existing] = old.copy(
+                        hits = (old.hits + 1).coerceAtMost(HIT_MAX),
+                        lastUsed = now,
+                    )
+                    writeFacts(file, facts)
+                    return@runCatching
+                }
+                facts += MemoryFact(
+                    kind = kind.take(KIND_MAX),
+                    text = clean.take(TEXT_MAX),
+                    at = now,
+                    priority = (priority ?: DEFAULT_PRIORITY(kind)).coerceIn(0.0, 1.0),
+                    hits = 1,
                     lastUsed = now,
                 )
+                evictToCap(facts)
                 writeFacts(file, facts)
-                return
             }
-            facts += MemoryFact(
-                kind = kind.take(KIND_MAX),
-                text = clean.take(TEXT_MAX),
-                at = now,
-                priority = (priority ?: DEFAULT_PRIORITY(kind)).coerceIn(0.0, 1.0),
-                hits = 1,
-                lastUsed = now,
-            )
-            evictToCap(facts)
-            writeFacts(file, facts)
         }
     }
 
@@ -160,30 +172,34 @@ class ProjectMemory(private val dir: File) {
     fun pin(workspaceKey: String?, contains: String, pinned: Boolean = true): Boolean =
         runCatching {
             if (contains.isBlank()) return false
-            val file = fileFor(workspaceKey)
-            val facts = readFacts(file).toMutableList()
-            val matches = facts.filter { it.pinned != pinned && it.text.contains(contains, ignoreCase = true) }
-            if (matches.isEmpty()) return false
-            if (pinned && facts.count { it.pinned } + matches.size > MAX_PINNED) return false
-            for (i in facts.indices) {
-                if (facts[i].text.contains(contains, ignoreCase = true)) {
-                    facts[i] = facts[i].copy(pinned = pinned)
+            synchronized(lock) {
+                val file = fileFor(workspaceKey)
+                val facts = readFacts(file).toMutableList()
+                val matches = facts.filter { it.pinned != pinned && it.text.contains(contains, ignoreCase = true) }
+                if (matches.isEmpty()) return false
+                if (pinned && facts.count { it.pinned } + matches.size > MAX_PINNED) return false
+                for (i in facts.indices) {
+                    if (facts[i].text.contains(contains, ignoreCase = true)) {
+                        facts[i] = facts[i].copy(pinned = pinned)
+                    }
                 }
+                writeFacts(file, facts)
+                true
             }
-            writeFacts(file, facts)
-            true
         }.getOrDefault(false)
 
     /** Removes every fact containing [contains]; returns how many were dropped. */
     fun forget(workspaceKey: String?, contains: String): Int =
         runCatching {
             if (contains.isBlank()) return 0
-            val file = fileFor(workspaceKey)
-            val facts = readFacts(file)
-            val kept = facts.filterNot { it.text.contains(contains, ignoreCase = true) }
-            val removed = facts.size - kept.size
-            if (removed > 0) writeFacts(file, kept)
-            removed
+            synchronized(lock) {
+                val file = fileFor(workspaceKey)
+                val facts = readFacts(file)
+                val kept = facts.filterNot { it.text.contains(contains, ignoreCase = true) }
+                val removed = facts.size - kept.size
+                if (removed > 0) writeFacts(file, kept)
+                removed
+            }
         }.getOrDefault(0)
 
     /** Number of stored facts (diagnostics). */
@@ -299,11 +315,21 @@ class ProjectMemory(private val dir: File) {
                 ListSerializer(MemoryFact.serializer()),
                 file.readText(Charsets.UTF_8),
             )
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            // Corrupt store: QUARANTINE the file so diagnostics are possible
+            // and the next write starts from empty instead of racing a file
+            // a concurrent reader might still be parsing.
+            runCatching {
+                file.renameTo(File(dir, file.name + ".corrupt-" + System.currentTimeMillis()))
+            }
+            emptyList()
+        }
 
     private fun writeFacts(file: File, facts: List<MemoryFact>) {
         dir.mkdirs()
-        val tmp = File(dir, file.name + ".tmp")
+        // Per-writer tmp name: a shared ".tmp" let two concurrent writers
+        // interleave into one file and produce a corrupt rename target.
+        val tmp = File(dir, file.name + ".tmp-" + Thread.currentThread().id)
         tmp.writeText(
             json.encodeToString(ListSerializer(MemoryFact.serializer()), facts),
             Charsets.UTF_8,

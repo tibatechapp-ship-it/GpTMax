@@ -85,7 +85,11 @@ object UnifiedDiff {
             lines += rebuilt
             delta += hunk.newLines.size - expected.size
             minPos = pos + hunk.newLines.size
-            forcedNoNl = forcedNoNl || hunk.newNoNl
+            // 2026-12-06 review: a "\ No newline" marker attached to a
+            // NON-final hunk (or an old-side-only marker) must not force the
+            // WHOLE output to lose its trailing newline — only the LAST hunk
+            // decides the EOF newline state.
+            forcedNoNl = forcedNoNl || (hunk.newNoNl && idx == hunks.lastIndex)
             // Did the LAST hunk consume the original EOF, and does its new
             // block actually introduce/replace lines there? That decides the
             // trailing-newline state when the original had none (GNU marker
@@ -230,19 +234,22 @@ object UnifiedDiff {
                         "multi-file patch detected — patch_file applies ONE file per call",
                     )
                 line.startsWith(" ") -> {
-                    val content = line.drop(1)
+                    // 2026-12-06 review: payload comes from RAW, not the
+                    // CR-trimmed line — patching a CRLF file used to strip
+                    // \r from added lines, producing mixed line endings.
+                    val content = raw.drop(1)
                     b.oldLines += content
                     b.newLines += content
                     b.lastMinus = false
                     b.lastPlus = false
                 }
                 line.startsWith("-") -> {
-                    b.oldLines += line.drop(1)
+                    b.oldLines += raw.drop(1)
                     b.lastMinus = true
                     b.lastPlus = false
                 }
                 line.startsWith("+") -> {
-                    b.newLines += line.drop(1)
+                    b.newLines += raw.drop(1)
                     b.lastMinus = false
                     b.lastPlus = true
                 }

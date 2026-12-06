@@ -6,7 +6,11 @@ import com.tibatech.gptmax.core.guardrails.CommandSandbox
 import com.tibatech.gptmax.core.guardrails.PathGuard
 import com.tibatech.gptmax.core.guardrails.SensitivePaths
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -133,17 +137,28 @@ class ToolRegistry(
     /**
      * Phase 6 (resume verification): read-only access for [AgentCore] to
      * check the CURRENT on-disk state of a file against the durable journal
-     * before re-running a pending write step. Read tools already funnel
-     * through SensitivePaths; this helper is for fingerprinting only.
+     * before re-running a pending write step.
+     *
+     * 2026-12-06 review: peek() used to bypass EVERY guard — a model-controlled
+     * persisted arg could read credential bytes into memory outside the
+     * PathGuard/SensitivePaths choke point. It now enforces the full stack.
      */
-    suspend fun peek(path: String): String? = workspace.read(path)
+    suspend fun peek(path: String): String? {
+        if (!PathGuard.isAllowed(path)) return null
+        if (SensitivePaths.isSensitive(path)) return null
+        if (workspace.resolvesOutsideRoot(path)) return null
+        return workspace.read(path)
+    }
 
     private suspend fun executeInner(step: AgentStep): ToolResult = runCatching {
         val args: JsonObject = json.parseToJsonElement(step.argsJson).let {
             it as JsonObject
         }
+        // 2026-12-06 review: a JSON null arg decoded as the literal string
+        // "null" (JsonNull.jsonPrimitive.content) — e.g. {"path": null}
+        // produced the path "null". Treat JsonNull as absent.
         fun arg(key: String): String =
-            args[key]?.jsonPrimitive?.content ?: ""
+            args[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content ?: ""
 
         when (step.tool) {
             "list_dir" -> {
@@ -191,7 +206,12 @@ class ToolRegistry(
             "finish" -> ToolResult(true, arg("summary").ifBlank { "done" })
             else -> ToolResult(false, "unknown tool: ${step.tool}")
         }
-    }.getOrElse { ToolResult(false, "tool error: ${it.message}") }
+    }.getOrElse { e ->
+        // CancellationException is control flow, not a tool failure —
+        // converting it produced ghost FAILED steps on a cancelled scope.
+        if (e is CancellationException) throw e
+        ToolResult(false, "tool error: ${e.message}")
+    }
 
     // ------------------------------------------------------------ run_command
 
@@ -234,55 +254,64 @@ class ToolRegistry(
     private suspend fun runSandboxed(argv: List<String>): ToolResult {
         val context = commandContext
             ?: return ToolResult(false, "command sandbox unavailable")
-        return runCatching {
-            val root = File(context.cacheDir, "cmd-sandbox").apply { mkdirs() }
-            // Hygiene: drop staging dirs orphaned by a crash older than 15 min.
+        // 2026-12-06 review: the ENTIRE path — snapshot staging (up to 8 MB
+        // of workspace copies) plus the blocking waitFor/drain — used to run
+        // on the caller's dispatcher. Production callers sit on Main.immediate
+        // (viewModelScope) → up to 12 s of frozen UI + ANR risk. Dispatchers.IO.
+        return withContext(Dispatchers.IO) {
             runCatching {
-                File(context.cacheDir, "cmd-stage").apply { mkdirs() }.listFiles()
-                    ?.filter { it.lastModified() < System.currentTimeMillis() - 15 * 60_000L }
-                    ?.forEach { it.deleteRecursively() }
-            }
-            val staging = File(context.cacheDir, "cmd-stage/stage-${System.nanoTime()}")
-            var mirrorNote: String? = null
-            runCatching {
-                val m = mirror.snapshot(staging)
-                mirrorNote = m.note
-            }.onFailure {
-                staging.deleteRecursively()
-                mirrorNote = "workspace snapshot unavailable (${it.message ?: "error"})"
-            }
-            val note = mirrorNote
-            try {
-                val r = CommandSandbox.execute(
-                    argv = argv,
-                    sandboxRoot = root,
-                    timeoutMs = CMD_TIMEOUT_MS,
-                    maxOutputBytes = MAX_OUTPUT_BYTES,
-                    maxOutputChars = MAX_OUTPUT_CHARS,
-                    prepare = { scratch ->
-                        if (staging.exists()) staging.copyRecursively(scratch, overwrite = true)
-                    },
-                )
-                val base = when {
-                    r.timedOut -> "command timed out after ${CMD_TIMEOUT_MS / 1000}s" +
-                        (if (r.output.isNotBlank()) "; partial output: ${r.output}" else "")
-                    r.drainError != null -> "command failed: output drain error (${r.drainError})"
-                    else -> r.output.ifBlank { "(no output)" }
+                val root = File(context.cacheDir, "cmd-sandbox").apply { mkdirs() }
+                // Hygiene: drop staging dirs orphaned by a crash older than 15 min.
+                runCatching {
+                    File(context.cacheDir, "cmd-stage").apply { mkdirs() }.listFiles()
+                        ?.filter { it.lastModified() < System.currentTimeMillis() - 15 * 60_000L }
+                        ?.forEach { it.deleteRecursively() }
                 }
-                // Honest context: tell the model about a truncated/unavailable
-                // snapshot so it can narrow the search instead of concluding
-                // that a file does not exist.
-                val informative = note != null && (
-                    note.contains("TRUNCATED") || note.contains("unavailable")
+                val staging = File(context.cacheDir, "cmd-stage/stage-${System.nanoTime()}")
+                var mirrorNote: String? = null
+                runCatching {
+                    val m = mirror.snapshot(staging)
+                    mirrorNote = m.note
+                }.onFailure {
+                    staging.deleteRecursively()
+                    mirrorNote = "workspace snapshot unavailable (${it.message ?: "error"})"
+                }
+                val note = mirrorNote
+                try {
+                    val r = CommandSandbox.execute(
+                        argv = argv,
+                        sandboxRoot = root,
+                        timeoutMs = CMD_TIMEOUT_MS,
+                        maxOutputBytes = MAX_OUTPUT_BYTES,
+                        maxOutputChars = MAX_OUTPUT_CHARS,
+                        prepare = { scratch ->
+                            if (staging.exists()) staging.copyRecursively(scratch, overwrite = true)
+                        },
                     )
-                ToolResult(
-                    ok = !r.timedOut && r.drainError == null && r.exitCode == 0,
-                    output = if (informative) "$note\n$base" else base,
-                )
-            } finally {
-                staging.deleteRecursively()
+                    val base = when {
+                        r.timedOut -> "command timed out after ${CMD_TIMEOUT_MS / 1000}s" +
+                            (if (r.output.isNotBlank()) "; partial output: ${r.output}" else "")
+                        r.drainError != null -> "command failed: output drain error (${r.drainError})"
+                        else -> r.output.ifBlank { "(no output)" }
+                    }
+                    // Honest context: tell the model about a truncated/unavailable
+                    // snapshot so it can narrow the search instead of concluding
+                    // that a file does not exist.
+                    val informative = note != null && (
+                        note.contains("TRUNCATED") || note.contains("unavailable")
+                        )
+                    ToolResult(
+                        ok = !r.timedOut && r.drainError == null && r.exitCode == 0,
+                        output = if (informative) "$note\n$base" else base,
+                    )
+                } finally {
+                    staging.deleteRecursively()
+                }
+            }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                ToolResult(false, "command failed: ${e.message}")
             }
-        }.getOrElse { ToolResult(false, "command failed: ${it.message}") }
+        }
     }
 
     /**
@@ -305,6 +334,13 @@ class ToolRegistry(
             )
         }
         if (!PathGuard.isAllowed(path)) return ToolResult(false, PathGuard.describe())
+        // 2026-12-06 review: writes/patches/deletes skipped the canonical
+        // containment check a symlink inside the workspace could alias
+        // content from OUTSIDE the root — reads refused it, writes followed
+        // it. Same choke point for all three mutators.
+        if (workspace.resolvesOutsideRoot(path)) {
+            return ToolResult(false, "blocked: path resolves outside the workspace")
+        }
         if (SensitivePaths.isSensitive(path)) return ToolResult(false, SensitivePaths.describe(path))
         if (SensitivePaths.isProtectedFromWrite(path)) {
             return ToolResult(false, SensitivePaths.describeWrite(path))
@@ -352,6 +388,9 @@ class ToolRegistry(
             )
         }
         if (!PathGuard.isAllowed(path)) return ToolResult(false, PathGuard.describe())
+        if (workspace.resolvesOutsideRoot(path)) {
+            return ToolResult(false, "blocked: path resolves outside the workspace")
+        }
         if (SensitivePaths.isSensitive(path)) return ToolResult(false, SensitivePaths.describe(path))
         if (SensitivePaths.isProtectedFromWrite(path)) {
             return ToolResult(false, SensitivePaths.describeWrite(path))
@@ -450,6 +489,9 @@ class ToolRegistry(
             return ToolResult(false, "deleting the workspace root is not allowed")
         }
         if (!PathGuard.isAllowed(clean)) return ToolResult(false, PathGuard.describe())
+        if (workspace.resolvesOutsideRoot(clean)) {
+            return ToolResult(false, "blocked: path resolves outside the workspace")
+        }
         if (SensitivePaths.isSensitive(clean)) return ToolResult(false, SensitivePaths.describe(clean))
         if (SensitivePaths.isProtectedFromWrite(clean)) {
             return ToolResult(false, SensitivePaths.describeWrite(clean))
